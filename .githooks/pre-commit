@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Blocks commits that look like they contain private information.
+# Turn on in a fresh clone:  git config core.hooksPath .githooks
+# Your own private words go in .git/info/private-patterns, one per line.
+
+failed=0
+block() { echo "BLOCKED: $1" >&2; failed=1; }
+
+for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case "$(git var "$who")" in
+    *"@users.noreply.github.com>"*) ;;
+    *) block "commit email is not a GitHub noreply address ($who)" ;;
+  esac
+done
+
+private=$(grep -vE '^[[:space:]]*(#|$)' "$(git rev-parse --git-common-dir)/info/private-patterns" 2>/dev/null | tr -d '\r')
+
+# check FILE LABEL TEXT GREP-ARGS...   (never prints the matching text)
+check() {
+  local file=$1 label=$2 text=$3; shift 3
+  grep -aq "$@" <<<"$text"
+  case $? in
+    0) block "$file: $label" ;;
+    1) ;;
+    *) block "$file: could not run the check for $label" ;;
+  esac
+}
+
+while IFS= read -r -d '' file; do
+  name=${file##*/}
+  case "$name" in
+    .env.example) ;;
+    .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|id_rsa*|id_ed25519*)
+      block "$file: this kind of file usually holds secrets" ;;
+  esac
+
+  added=$(git diff --cached --no-ext-diff --no-textconv --no-color --text -U0 -- ":(top,literal)$file" | tr -d '\0' | grep -a '^+')
+  added="$file
+$added"
+
+  check "$file" "private key" "$added" -E -e '-----BEGIN [A-Z ]*PRIVATE KEY'
+  check "$file" "API key or token" "$added" -E -e '(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|sk-[A-Za-z0-9_-]{20}|(AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30}|[sr]k_live_[A-Za-z0-9]{16})'
+  check "$file" "hardcoded password or secret" "$added" -iE -e "(password|passwd|secret|api_?key|access_?token)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"'[:space:]]{8,}[\"']"
+  check "$file" "path containing a computer username" "$added" -E -e '([A-Za-z]:[\\/]+[Uu]sers[\\/]+|(^|[^A-Za-z0-9._-])(/[a-z]/Users/|/home/|/Users/))[A-Za-z0-9]'
+  [ -z "$private" ] || check "$file" "text from your private list" "$added" -iF -e "$private"
+done < <(git diff --cached --name-only --no-renames --diff-filter=ACMT -z)
+
+if [ "$failed" -ne 0 ]; then
+  echo "Nothing was committed. Remove the private text, then stage the files again." >&2
+  exit 1
+fi

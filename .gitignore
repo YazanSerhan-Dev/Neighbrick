@@ -1,0 +1,46 @@
+# Secrets and settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+secrets.*
+.npmrc
+.pypirc
+
+# Local data
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+*.dump
+
+# Personal editor and tool settings
+.vscode/
+.idea/
+.vs/
+*.user
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+__pycache__/
+.venv/
+venv/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,2 @@
+# Git hooks break with Windows line endings
+.githooks/* text eol=lf
