@@ -42,7 +42,8 @@ $added"
   check "$file" "API key or token" "$added" -E -e '(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|sk-[A-Za-z0-9_-]{20}|(AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30}|[sr]k_live_[A-Za-z0-9]{16})'
   check "$file" "hardcoded password or secret" "$added" -iE -e "(password|passwd|secret|api_?key|access_?token)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"'[:space:]]{8,}[\"']"
   check "$file" "path containing a computer username" "$added" -E -e '([A-Za-z]:[\\/]+[Uu]sers[\\/]+|(^|[^A-Za-z0-9._-])(/[a-z]/Users/|/home/|/Users/))[A-Za-z0-9]'
-  [ -z "$private" ] || check "$file" "text from your private list" "$added" -iF -e "$private"
+  # Lowercased here because "grep -iF" crashes in Git for Windows
+  [ -z "$private" ] || check "$file" "text from your private list" "${added,,}" -F -e "${private,,}"
 done < <(git diff --cached --name-only --no-renames --diff-filter=ACMT -z)
 
 if [ "$failed" -ne 0 ]; then
