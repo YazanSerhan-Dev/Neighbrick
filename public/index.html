@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Your building</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="A pixel-art building that reacts to your PC"></canvas>
+
+<p id="label" hidden><strong id="who"></strong> <span id="what"></span></p>
+
+<main id="panel">
+  <fieldset id="tabs">
+    <legend class="hidden">What to look at</legend>
+    <label><input type="radio" name="tab" value="pc" checked><span>My PC</span></label>
+    <label><input type="radio" name="tab" value="street"><span>My street</span></label>
+  </fieldset>
+
+  <section id="pc">
+  <div aria-live="polite">
+    <h1 id="mood">Waking up</h1>
+    <p id="why">Reading your PC for the first time.</p>
+  </div>
+
+  <dl id="readings">
+    <div><dt>Processor</dt><dd id="cpu">–</dd><dd class="effect" id="smoke">smoke</dd></div>
+    <div><dt>Memory</dt><dd id="memory">–</dd><dd class="effect" id="windows">lit windows</dd></div>
+    <div><dt>Network</dt><dd id="network">–</dd><dd class="effect" id="cars">cars</dd></div>
+    <div><dt>Switched on</dt><dd id="uptime">–</dd><dd class="effect" id="floors">floors</dd></div>
+  </dl>
+
+  <p id="neighbours"><span id="shared-before">Neighbours would see only</span> <strong id="shared">–</strong>. <span id="shared-after"></span></p>
+
+  <fieldset id="moods">
+    <legend>Show</legend>
+    <label><input type="radio" name="show" value="live" checked><span>Live</span></label>
+    <label><input type="radio" name="show" value="calm"><span>Calm</span></label>
+    <label><input type="radio" name="show" value="busy"><span>Busy</span></label>
+    <label><input type="radio" name="show" value="gaming"><span>Gaming</span></label>
+    <label><input type="radio" name="show" value="asleep"><span>Asleep</span></label>
+  </fieldset>
+  <label id="days-row" hidden>Days switched on <input type="range" id="days" min="0" max="60" value="7"> <output id="days-out">7</output></label>
+  <label id="size-row">Size on desktop <input type="range" id="size" min="0.5" max="4" step="0.25" value="2"> <output id="size-out">100%</output></label>
+  <label id="music-row"><input type="checkbox" id="music"> Play music when gaming</label>
+  </section>
+
+  <section id="street" hidden>
+    <h1>My street</h1>
+
+    <div id="alone">
+      <p>Put your friends’ buildings next to yours.</p>
+      <label class="field">Your name on the street <input type="text" id="new-name" maxlength="20" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
+      <button type="button" id="start">Start a street</button>
+      <form id="join">
+        <label class="field">Or join a friend’s street <input type="text" id="invite-in" placeholder="Paste their invite" autocomplete="off" spellcheck="false"></label>
+        <button type="submit" class="plain">Join</button>
+        <p id="join-error" role="alert"></p>
+      </form>
+      <p class="small">Friends will see your mood, your number of floors and this name. It travels encrypted through ntfy.sh, a free public message service. ntfy.sh can’t read it, but it does see your internet address.</p>
+    </div>
+
+    <div id="together" hidden>
+      <p id="street-status" role="status"></p>
+      <ul id="neighbour-list"></ul>
+      <label class="field">Invite <span class="row"><input type="text" id="invite-out" readonly><button type="button" id="copy">Copy</button></span></label>
+      <p class="small">Anyone with this invite can join, so send it only to friends.</p>
+      <label class="field">Your name on the street <input type="text" id="name" maxlength="20" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" id="hide-away"> Look calm when I’m away</label>
+      <button type="button" id="leave" class="plain">Leave this street</button>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

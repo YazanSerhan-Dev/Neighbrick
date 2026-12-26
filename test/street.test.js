@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, keysFor, MAX_NEIGHBOURS, seal, toInvite, unseal } from '../lib/street.js';
+import { startFakeRelay } from './fake-relay.js';
+
+const FAST = { tick: 10, settle: 30, between: 30, heartbeat: 100_000, refill: 5, retry: 50, limited: 100, reconnect: 5 };
+
+async function until(check, what) {
+  for (let i = 0; i < 300; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 10)); }
+  assert.fail(`waited too long for: ${what}`);
+}
+
+async function onStreet(t, times = FAST) {
+  const relay = await startFakeRelay();
+  const secret = createSecret();
+  const everyone = [];
+  t.after(async () => { await Promise.all(everyone.map((p) => p.close())); relay.stop(); });
+  const join = (more) => { const p = joinStreet({ secret, relay: relay.url, times, ...more }); everyone.push(p); return p; };
+  return { relay, secret, join };
+}
+
+test('an invite survives being typed by hand, and mistakes are caught', () => {
+  for (let i = 0; i < 200; i++) {
+    const secret = createSecret(), invite = toInvite(secret);
+    assert.deepEqual(fromInvite(invite), secret);
+    assert.deepEqual(fromInvite(` ${invite.toLowerCase().replaceAll('0', 'o').replaceAll('1', 'l').replaceAll('-', ' ')}\n`), secret);
+  }
+  const invite = toInvite(createSecret());
+  const wrong = invite.slice(0, 3) + (invite[3] === 'A' ? 'B' : 'A') + invite.slice(4);
+  for (const bad of [wrong, invite.slice(1), '', 'hello', null, `${invite}A`, 'Z'.repeat(29)]) assert.equal(fromInvite(bad), null);
+});
+
+test('messages can only be read with the invite, and changed ones are refused', () => {
+  const keys = keysFor(createSecret());
+  const sealed = seal(keys, { mood: 'gaming', name: 'Sam' });
+  assert.deepEqual(unseal(keys, sealed), { mood: 'gaming', name: 'Sam' });
+  assert.equal(unseal(keysFor(createSecret()), sealed), null);
+  const bytes = Buffer.from(sealed, 'base64');
+  bytes[20] ^= 1;
+  assert.equal(unseal(keys, bytes.toString('base64')), null);
+  for (const junk of ['', 'hello', 'AAAA']) assert.equal(unseal(keys, junk), null);
+  assert.equal(sealed.length, seal(keys, { mood: 'calm', name: '' }).length);
+});
+
+test('two friends see each other, and only mood, floors and name are sent', async (t) => {
+  const { relay, secret, join } = await onStreet(t);
+  const a = join(), b = join();
+  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe' });
+  b.show({ mood: 'calm', floors: 6, name: '' });
+  await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
+  const [ada] = b.neighbours();
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11 });
+  for (const { topic, body } of relay.log) {
+    assert.deepEqual(Object.keys(unseal(keysFor(secret), body)).sort(), ['at', 'floors', 'id', 'mood', 'name', 'v']);
+    assert.doesNotMatch(topic + body, /busy|Ada|secret/);
+  }
+  a.show({ mood: 'gaming', floors: 11, name: 'Ada' });
+  await until(() => b.neighbours()[0].mood === 'gaming', 'the new mood');
+});
+
+test('someone who arrives later sees who is already there', async (t) => {
+  const { join } = await onStreet(t);
+  const a = join();
+  a.show({ mood: 'calm', floors: 9, name: 'Ada' });
+  await until(() => a.save().lastAt > 0, 'the first message');
+  const late = join();
+  await until(() => late.neighbours()[0]?.name === 'Ada', 'the late arrival to see Ada');
+});
+
+test('closing goes dark, leaving disappears, and old messages change nothing', async (t) => {
+  const { relay, secret, join } = await onStreet(t);
+  const a = join(), b = join(), c = join();
+  a.show({ mood: 'busy', floors: 5, name: 'Ada' });
+  b.show({ mood: 'busy', floors: 5, name: 'Bo' });
+  c.show({ mood: 'busy', floors: 5, name: 'Cy' });
+  await until(() => c.neighbours().length === 2, 'everyone to meet');
+  await a.close();
+  await b.leave();
+  await until(() => c.neighbours().length === 1 && c.neighbours()[0].mood === 'off', 'Ada dark and Bo gone');
+  for (const { body } of [...relay.log]) relay.replay(keysFor(secret).topic, body);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(c.neighbours().map((n) => [n.name, n.mood]), [['Ada', 'off']]);
+});
+
+test('silence means the PC is off', async (t) => {
+  const { join } = await onStreet(t, { ...FAST, silent: 150 });
+  const a = join(), b = join();
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  await until(() => b.neighbours()[0]?.mood === 'calm', 'Ada');
+  await until(() => b.neighbours()[0]?.mood === 'off', 'Ada to go dark');
+});
+
+test('it finds its way back after the connection drops', async (t) => {
+  const { relay, join } = await onStreet(t);
+  const a = join(), b = join();
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  await until(() => b.neighbours().length === 1, 'Ada');
+  relay.dropLines();
+  a.show({ mood: 'busy', floors: 5, name: 'Ada' });
+  await until(() => b.neighbours()[0].mood === 'busy' && b.status === 'online', 'news after the drop');
+});
+
+test('a street has room for a few friends, not a crowd', async (t) => {
+  const { join } = await onStreet(t);
+  const host = join();
+  for (let i = 0; i < MAX_NEIGHBOURS + 2; i++) join().show({ mood: 'calm', floors: 5, name: `N${i}` });
+  await until(() => host.full, 'the street to be full');
+  assert.equal(host.neighbours().length, MAX_NEIGHBOURS);
+});
+
+test('nonsense from someone who has the invite is ignored', async (t) => {
+  const { relay, secret, join } = await onStreet(t);
+  const a = join();
+  await until(() => a.status === 'online', 'connection');
+  const keys = keysFor(secret), ok = { v: 1, id: 'ab'.repeat(8), at: Date.now(), name: 'x', mood: 'calm', floors: 5 };
+  for (const bad of [null, 5, [], { ...ok, floors: 9999 }, { ...ok, floors: 'x' }, { ...ok, mood: '<b>' }, { ...ok, id: '__proto__' }, { ...ok, at: 'now' }, { ...ok, v: 2 }]) relay.replay(keys.topic, seal(keys, bad));
+  relay.replay(keys.topic, 'not encrypted at all');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(a.neighbours().length, 0);
+  relay.replay(keys.topic, seal(keys, { ...ok, name: '\u202Eevil\u0000 name that is far too long to fit' }));
+  await until(() => a.neighbours().length === 1, 'the valid one');
+  assert.equal(a.neighbours()[0].name, 'evil name that is fa');
+});
+
+test('a fast-changing PC cannot use up the daily messages', async (t) => {
+  const { relay, join } = await onStreet(t, { ...FAST, settle: 0, between: 0, refill: 1_000_000 });
+  const a = join();
+  for (let i = 0; i < 40; i++) { a.show({ mood: i % 2 ? 'busy' : 'calm', floors: 5, name: '' }); await new Promise((r) => setTimeout(r, 15)); }
+  assert.ok(relay.log.length <= 15, `${relay.log.length} messages`);
+});
+
+test('it waits when the relay says there were too many messages', async (t) => {
+  const { relay, join } = await onStreet(t);
+  const a = join();
+  await until(() => a.status === 'online', 'connection');
+  relay.refuse = 429;
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  await until(() => a.status === 'limited', 'the limit to be noticed');
+  relay.refuse = 0;
+  await until(() => a.status === 'online' && relay.log.length === 1, 'recovery');
+});
+
+test('neighbours and identity are remembered between starts', async (t) => {
+  const { join } = await onStreet(t);
+  const a = join(), b = join();
+  a.show({ mood: 'calm', floors: 7, name: 'Ada' });
+  b.show({ mood: 'calm', floors: 5, name: 'Bo' });
+  await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
+  const saved = JSON.parse(JSON.stringify(b.save()));
+  await b.close();
+  const again = join({ saved });
+  assert.equal(again.neighbours()[0].name, 'Ada');
+  again.show({ mood: 'busy', floors: 5, name: 'Bo' });
+  await until(() => a.neighbours()[0].mood === 'busy', 'Bo to return');
+  assert.equal(a.neighbours().length, 1);
+});
+
+test('names and relay addresses are cleaned', () => {
+  assert.equal(cleanName('  Zoë   👩‍🚀 '), 'Zoë 👩🚀');
+  assert.equal(cleanName(undefined), '');
+  assert.equal(cleanRelay('http://example.com'), 'https://ntfy.sh');
+  assert.equal(cleanRelay('https://relay.example/path'), 'https://relay.example');
+});

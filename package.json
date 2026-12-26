@@ -1,0 +1,21 @@
+{
+  "name": "tobechanged",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A building that lives the way your computer does.",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "build": "electron-packager . --out=dist --overwrite --no-asar --icon=desktop/icon.ico --ignore=\"^/(test|dist|node_modules|\\.git.*|\\.claude)($|/)\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "productName": "Your Building",
+  "main": "desktop/main.js"
+}
