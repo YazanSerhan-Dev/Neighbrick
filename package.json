@@ -1,21 +1,46 @@
 {
-  "name": "tobechanged",
+  "name": "neighbrick",
   "version": "0.1.0",
   "private": true,
-  "description": "A building that lives the way your computer does.",
+  "description": "A street on your desktop where every building is a real computer.",
   "type": "module",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "build": "electron-packager . --out=dist --overwrite --no-asar --icon=desktop/icon.ico --ignore=\"^/(test|dist|node_modules|\\.git.*|\\.claude)($|/)\""
+    "build": "electron-builder --win --publish never"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
-  "productName": "Your Building",
-  "main": "desktop/main.js"
+  "productName": "Neighbrick",
+  "main": "desktop/main.js",
+  "author": "YazanSerhan-Dev",
+  "repository": "github:YazanSerhan-Dev/Neighbrick",
+  "build": {
+    "appId": "io.github.yazanserhan-dev.neighbrick",
+    "files": [
+      "desktop",
+      "lib",
+      "public",
+      "package.json"
+    ],
+    "asar": false,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "maximum",
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Neighbrick-Setup.${ext}",
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
 }

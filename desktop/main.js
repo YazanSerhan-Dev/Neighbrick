@@ -134,7 +134,7 @@ function refresh() {
   if (!data) return;
   place();
   building?.webContents.send('shown', { ...data, neighbours: neighbours() });
-  tray?.setToolTip(`Your building: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
+  tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
 }
 
 function onReading(data) {
@@ -158,7 +158,7 @@ function createBuilding() {
   building = new BrowserWindow({
     width: 376, height: 400, show: false, transparent: true, frame: false, hasShadow: false, thickFrame: false,
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    skipTaskbar: true, focusable: false, alwaysOnTop: settings.inFront, title: 'Your building',
+    skipTaskbar: true, focusable: false, alwaysOnTop: settings.inFront, title: 'Neighbrick',
     webPreferences: WEB,
   });
   lockDown(building);
@@ -175,7 +175,7 @@ function openDetails() {
   }
   details = new BrowserWindow({
     width: 1080, height: 780, minWidth: 380, minHeight: 560, show: false, backgroundColor: '#18284f',
-    title: 'Your building', icon: buildingIcon(4), autoHideMenuBar: true, webPreferences: WEB,
+    title: 'Neighbrick', icon: buildingIcon(4), autoHideMenuBar: true, webPreferences: WEB,
   });
   details.removeMenu();
   lockDown(details);

@@ -1,4 +1,4 @@
-# Your building
+# Neighbrick
 
 A pixel-art building that stands on your desktop and lives the way your computer
 does.
@@ -6,17 +6,16 @@ does.
 Friends' buildings can stand next to yours, on a small street that you share.
 The plan is to grow that into a city where every building is a real computer.
 
-## Run it
+![Seven pixel-art buildings on a street corner at dusk, some with bright windows, smoke or neon lights](docs/street.png)
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+## Download
 
-```
-npm install
-npm start
-```
+**[Download for Windows](https://github.com/YazanSerhan-Dev/Neighbrick/releases/latest/download/Neighbrick-Setup.exe)**, open the file, and your building appears.
 
-To make an app you can start with a double-click, run `npm run build` and open
-`Your Building` in the new `dist` folder.
+The app isn't signed yet, so Windows may say it protected your PC. If you
+downloaded it from the link above, choose **More info**, then **Run anyway**. You
+don't need administrator rights, and you can remove it in Windows Settings like any
+other app.
 
 ## Living with it
 
@@ -90,6 +89,15 @@ its `https://` address. Everyone on the street has to use the same one.
 
 ## Working on it
 
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```
+npm install
+npm start
+```
+
+`npm run build` makes the installer in the `dist` folder. To run the tests:
+
 ```
 npm test
 ```
@@ -99,3 +107,6 @@ After cloning, turn on the check that keeps private information out of commits:
 ```
 git config core.hooksPath .githooks
 ```
+
+To release a new version, run `npm version patch` and then `git push --follow-tags`.
+GitHub tests it, builds the installer and puts it behind the download link.
