@@ -14,8 +14,8 @@ const PLOT = 80;           // how much road a neighbour's plot takes up
 const TO_FIRST = 74;      // from the middle of your building to the first neighbour's
 
 // Brick colours: lit wall, shaded wall, awning
-const OWN_LOOK = ['#b5614c', '#8b4544', '#3f8580'];
-const LOOKS = [
+export const LOOKS = [
+  ['#b5614c', '#8b4544', '#3f8580'],
   ['#c9a26b', '#9c7653', '#b5503f'], ['#6f86a8', '#53648a', '#d08a3c'], ['#7f9a80', '#5c7568', '#b5503f'],
   ['#94657f', '#6f4a68', '#4f8f88'], ['#d3c2a5', '#a8957f', '#4f6aa0'], ['#757286', '#565368', '#c98f3d'],
 ];
@@ -173,7 +173,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       body: layer(), front: layer(), smoke: [], smokeDue: 0, sleepers: [], sleepDue: 0,
     };
   }
-  const own = createHouse(null, 0, OWN_LOOK);
+  const own = createHouse(null, 0, LOOKS[0]);
   let neighbours = [];
   let visits = [];
   let network = 0;
@@ -759,19 +759,22 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   /** Friends only send a mood, so how much light and smoke that means is made up here. */
   const GUESS = { calm: [8, 45], busy: [85, 85], gaming: [50, 70], asleep: [0, 30], off: [0, 0] };
 
+  /** Everyone works this out from the same number, so a building looks the same on every screen. */
+  const seedFrom = (id) => (id ? parseInt(id.slice(0, 7), 16) + 1 : 0);
+
   function setNeighbours(list) {
     neighbours = list.map((n, i) => {
       let house = neighbours.find((h) => h.id === n.id);
       if (!house) {
-        const seed = parseInt(n.id.slice(0, 7), 16) + 1;
-        house = createHouse(n.id, seed, null);
+        house = createHouse(n.id, seedFrom(n.id), null);
         house.floors = house.shownFloors = n.floors;
       }
       const [cpu, memory] = GUESS[n.mood];
+      if (n.color !== null) house.look = LOOKS[n.color];
       return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory }, placeFor(i));
     });
-    // Everyone gets their own colour, and nobody on the street has the same one
-    const free = new Set(LOOKS.filter((look) => !neighbours.some((h) => h.look === look)));
+    // Someone with an older version doesn't say which colour they have, so give them a free one
+    const free = new Set(LOOKS.filter((look) => ![own, ...neighbours].some((h) => h.look === look)));
     for (const house of neighbours) if (!house.look) {
       const wish = LOOKS[house.seed % LOOKS.length];
       house.look = free.has(wish) ? wish : [...free][0] ?? wish;
@@ -783,12 +786,12 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   requestAnimationFrame(frame);
 
   return {
-    set({ mood, floors, parts = NO_PARTS, cpu, memory, network: traffic, neighbours: list = [], visits: visited = [] }) {
+    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, network: traffic, neighbours: list = [], visits: visited = [] }) {
       const before = extent();
       const looks = () => JSON.stringify([own.mood, neighbours.map((h) => [h.id, h.mood])]);
-      const built = () => JSON.stringify([own, ...neighbours].map((h) => h.parts));
+      const built = () => JSON.stringify([own, ...neighbours].map((h) => [h.parts, h.look, h.seed]));
       const looked = looks(), was = built();
-      Object.assign(own, { mood, floors, parts, cpu, memory });
+      Object.assign(own, { mood, floors, parts, cpu, memory, look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
       network = traffic;
       setNeighbours(list);
       visits = visited;

@@ -6,10 +6,11 @@ const scene = createScene(canvas, {
   backdrop: false,
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
 });
-const news = document.getElementById('news');
+const news = document.getElementById('news'), update = document.getElementById('update');
 window.pc.onShown((data) => {
   scene.set({
     ...data.public,
+    me: data.me,
     cpu: data.private.cpu,
     memory: data.private.memory,
     network: data.private.networkBytesPerSecond ?? 0,
@@ -18,7 +19,12 @@ window.pc.onShown((data) => {
   });
   news.hidden = !data.news;
   if (data.news) { news.textContent = data.news; hangAbove(news, scene.home()); }
+  // One sign at a time
+  update.hidden = !data.update || !news.hidden;
+  if (!update.hidden) hangAbove(update, scene.home());
 });
+document.getElementById('restart').addEventListener('click', () => { update.querySelector('span').textContent = 'Restarting…'; window.pc.updateNow(); });
+document.getElementById('later').addEventListener('click', () => { update.hidden = true; window.pc.updateLater(); });
 const label = hangLabel();
 
 let over = false;
@@ -39,6 +45,7 @@ window.addEventListener('pointermove', (event) => {
     window.pc.drag('move');
     return;
   }
+  if (update.contains(event.target)) { setOver(true); label(null); return; }
   const house = scene.at(event.clientX, event.clientY);
   // Pointing at your building means that you have read its sign
   if (house?.own && !over && !news.hidden) window.pc.newsRead();
@@ -48,7 +55,7 @@ window.addEventListener('pointermove', (event) => {
 document.addEventListener('pointerleave', () => { if (!press) { setOver(false); label(null); } });
 
 window.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || !scene.at(event.clientX, event.clientY)) return;
+  if (event.button !== 0 || update.contains(event.target) || !scene.at(event.clientX, event.clientY)) return;
   press = { x: event.screenX, y: event.screenY, moved: false, on: scene.at(event.clientX, event.clientY) };
   canvas.setPointerCapture(event.pointerId);
   document.body.classList.add('dragging');

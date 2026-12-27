@@ -1,6 +1,6 @@
 {
   "name": "neighbrick",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "A street on your desktop where every building is a real computer.",
   "type": "module",
@@ -41,6 +41,19 @@
       "artifactName": "Neighbrick-Setup.${ext}",
       "oneClick": true,
       "perMachine": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "YazanSerhan-Dev",
+      "repo": "Neighbrick"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
     }
   }
 }

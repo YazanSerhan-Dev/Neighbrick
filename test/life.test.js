@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanParts, createLife, exampleHours, FIRST_FLOORS, grown, MAX_FLOORS, untilNextFloor, withoutHidden } from '../lib/life.js';
+import { cleanParts, COLORS, createLife, exampleHours, FIRST_FLOORS, grown, MAX_FLOORS, untilNextFloor, withoutHidden } from '../lib/life.js';
 import { openLife } from '../desktop/life-file.js';
-import { growthNews, visitLine, visitNews } from '../public/words.js';
+import { LOOKS } from '../public/building.js';
+import { COLOR_NAMES, growthNews, visitLine, visitNews } from '../public/words.js';
 
 const HOUR = 3_600_000;
 const none = { here: 0, calm: 0, busy: 0, gaming: 0, late: 0 };
@@ -85,6 +86,10 @@ test('it is remembered between starts, and a broken file is kept aside', (t) => 
   third.keep();
   const kept = readdirSync(folder).find((name) => name.includes('unreadable'));
   assert.equal(readFileSync(join(folder, kept), 'utf8'), '{"hours": {"here": 12');
+});
+
+test('every colour can be drawn and has a name', () => {
+  assert.deepEqual([LOOKS.length, new Set(COLOR_NAMES).size], [COLORS, COLORS]);
 });
 
 test('news and visits are put into words', () => {

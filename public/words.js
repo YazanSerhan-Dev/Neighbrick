@@ -6,6 +6,8 @@ export const describe = ({ name, mood, floors }) => ({
   what: `${DOING[mood]}, ${floors} floors`,
 });
 
+export const COLOR_NAMES = ['Red brick', 'Sandstone', 'Blue', 'Sage', 'Plum', 'Cream', 'Slate'];
+
 export const PART_NAMES = { arcade: 'Arcade', cafe: 'Late-night café', workshop: 'Workshop', garden: 'Garden' };
 const OPENED = { arcade: 'An arcade opened', cafe: 'A late-night café opened', workshop: 'A workshop opened', garden: 'A garden is growing' };
 const IMPROVED = { arcade: 'The arcade got a roof sign', cafe: 'The café got a moon sign', workshop: 'The workshop got bigger', garden: 'The garden is in full bloom' };

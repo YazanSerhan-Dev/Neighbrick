@@ -2,28 +2,32 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, ses
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { grown, PARTS, withoutHidden } from '../lib/life.js';
+import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
-import { sizeFor } from '../public/building.js';
+import { LOOKS, sizeFor } from '../public/building.js';
 import { GIFTS, growthNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
 import { loadStreet, saveStreet } from './street-file.js';
+import { createUpdates } from './updates.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [] };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], color: 0, colorPicked: false, updates: true, version: '' };
 let building = null;
 let details = null;
 let tray = null;
 let live = null;
 let life = null;    // what the building remembers
 let news = [];      // small signs above the roof, shown one after another
+let updates = null;
+let askAfter = 0;   // "Later" means not before this moment
+let leaving = false;
 let preview = null;
 let drag = null;
 let steppedAside = false;
@@ -41,9 +45,14 @@ function loadSettings() {
     const saved = JSON.parse(readFileSync(settingsFile(), 'utf8'));
     if (Number.isFinite(saved.spot?.x) && Number.isFinite(saved.spot?.bottom)) settings.spot = { x: saved.spot.x, bottom: saved.spot.bottom };
     settings.size = cleanSize(saved.size);
-    for (const key of ['inFront', 'visible']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    settings.color = cleanColor(saved.color) ?? 0;
+    for (const key of ['inFront', 'visible', 'colorPicked', 'updates']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    if (typeof saved.version === 'string') settings.version = saved.version;
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
-  } catch { /* first start, or an unreadable file: keep the defaults */ }
+  } catch (error) {
+    // First start: any colour, so friends don't all begin with the same building
+    if (error.code === 'ENOENT') { settings.color = Math.floor(Math.random() * COLORS); saveSettings(); }
+  }
 }
 
 function saveSettings() {
@@ -62,8 +71,23 @@ function announce(...texts) {
 
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
-  const { mood, floors, parts } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, name: streetInfo.name };
+  const { mood, floors, parts, color } = live.public;
+  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name };
+}
+
+function paint(color) {
+  setSetting('color', color);
+  if (live) live.public.color = color;
+  tellStreet();
+}
+
+/** Two neighbours with the same colour: the one with the higher number repaints, unless they picked it themselves. */
+function avoidSameColor() {
+  if (!street || settings.colorPicked) return;
+  const taken = neighbours().map((n) => n.color);
+  if (!neighbours().some((n) => n.color === settings.color && n.id < street.me)) return;
+  const free = LOOKS.map((_look, color) => color).filter((color) => !taken.includes(color));
+  if (free.length) paint(free[Math.floor(Math.random() * free.length)]);
 }
 
 function tellStreet() {
@@ -73,6 +97,7 @@ function tellStreet() {
 function sendStreetToDetails() {
   details?.webContents.send('street', {
     active: street !== null,
+    me: street?.me ?? null,
     invite: street ? toInvite(streetInfo.secret) : '',
     name: streetInfo.name,
     hideAway: streetInfo.hideAway,
@@ -92,7 +117,7 @@ function enterStreet(secret, saved) {
   streetInfo.secret = secret;
   street = joinStreet({
     secret, saved, relay: RELAY,
-    onChange: () => { keepStreet(); refresh(); sendStreetToDetails(); },
+    onChange: () => { avoidSameColor(); keepStreet(); refresh(); sendStreetToDetails(); },
     onVisit: (visit) => announce(visitNews(visit)),
   });
   keepStreet();
@@ -152,8 +177,32 @@ function refresh() {
   const data = shown();
   if (!data) return;
   place();
-  building?.webContents.send('shown', { ...data, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '' });
+  building?.webContents.send('shown', { ...data, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer() });
   tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
+}
+
+const ASK_AGAIN_MS = 24 * 60 * 60_000;
+const updateToOffer = () => (updates?.state.status === 'ready' && Date.now() >= askAfter ? updates.state.next : null);
+
+function sendAbout() {
+  details?.webContents.send('about', { ...updates.state, automatic: settings.updates });
+}
+
+/** Saves everything and turns off our lights on the street, but never keeps the PC waiting for long. */
+function sayGoodbye() {
+  leaving = true;
+  life.keep();
+  if (!street) return Promise.resolve();
+  keepStreet();
+  return Promise.race([street.close(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+}
+
+async function restartToUpdate() {
+  if (updates.state.status !== 'ready' || leaving) return;
+  await sayGoodbye();
+  updates.install();
+  // If the installer couldn't start, come back as we were
+  setTimeout(() => { app.relaunch(); app.exit(); }, 15_000);
 }
 
 function onReading({ mood, here, ...data }) {
@@ -163,7 +212,7 @@ function onReading({ mood, here, ...data }) {
   live = {
     ...data,
     life: { hours: life.hours, since: life.since, hidden: settings.hiddenParts },
-    public: publicView({ mood, floors, parts: withoutHidden(parts, settings.hiddenParts) }),
+    public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
   const grew = growthNews(before, { floors, parts });
   if (grew.length) { life.keep(); announce(...grew); }
@@ -211,7 +260,7 @@ function openDetails() {
   details.removeMenu();
   lockDown(details);
   details.once('ready-to-show', () => details?.show());
-  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); });
+  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); });
   details.on('closed', () => { details = null; preview = null; refresh(); });
   details.loadFile(here('../public/index.html'));
 }
@@ -236,7 +285,10 @@ let menu = null;
 
 function buildMenu() {
   const startsWithWindows = app.getLoginItemSettings(startup()).openAtLogin;
+  const next = updates?.state.status === 'ready' ? updates.state.next : null;
   menu = Menu.buildFromTemplate([
+    { label: `Restart to update to ${next}`, visible: next !== null, click: restartToUpdate },
+    { type: 'separator', visible: next !== null },
     { label: 'Look closer', click: openDetails },
     { label: 'Show on desktop', type: 'checkbox', checked: settings.visible, click: (item) => setSetting('visible', item.checked) },
     { type: 'separator' },
@@ -281,6 +333,22 @@ ipcMain.on('open-menu', (event) => { if (from(event, building)) tray?.popUpConte
 ipcMain.on('open-visit-menu', (event, id) => { if (from(event, building)) openVisitMenu(id); });
 ipcMain.on('news-read', (event) => { if (from(event, building) && news.length) { news.shift(); refresh(); } });
 ipcMain.handle('visit', (event, id, what) => (from(event, details) ? visit(id, what) : 'failed'));
+ipcMain.on('update-now', (event) => { if (from(event, building) || from(event, details)) restartToUpdate(); });
+ipcMain.on('update-later', (event) => { if (from(event, building)) { askAfter = Date.now() + ASK_AGAIN_MS; refresh(); } });
+ipcMain.on('look-for-updates', (event) => { if (from(event, building) || from(event, details)) updates.look(); });
+ipcMain.on('automatic-updates', (event, on) => {
+  if (!from(event, details)) return;
+  setSetting('updates', on === true);
+  updates.automatic(settings.updates);
+  sendAbout();
+});
+ipcMain.on('pick-color', (event, color) => {
+  if (!from(event, details) || cleanColor(color) === null) return;
+  settings.colorPicked = true;
+  paint(color);
+  refresh();
+  if (live) details.webContents.send('live', live);
+});
 ipcMain.on('show-part', (event, name, on) => {
   if (!from(event, details) || !Object.hasOwn(PARTS, name)) return;
   setSetting('hiddenParts', Object.keys(PARTS).filter((part) => (part === name ? !on : settings.hiddenParts.includes(part))));
@@ -337,12 +405,20 @@ else {
   app.on('window-all-closed', () => { /* keep living near the clock */ });
   app.whenReady().then(() => {
     // The app's windows may not use the internet or ask for permissions.
-    // Only lib/street.js talks to the outside, and only while you are on a street.
+    // Only two files talk to the outside: lib/street.js, while you are on a street, and
+    // desktop/updates.js, which looks for new versions unless you turn that off.
     session.defaultSession.webRequest.onBeforeRequest((request, done) => done({ cancel: !/^(file|devtools|data|blob):/.test(request.url) }));
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
 
     loadSettings();
     life = openLife(join(app.getPath('userData'), 'life.json'));
+    updates = createUpdates({ onChange: () => { buildMenu(); refresh(); sendAbout(); } });
+    updates.automatic(settings.updates);
+    if (settings.version !== app.getVersion()) {
+      if (settings.version) announce(`Updated to version ${app.getVersion()}`);
+      settings.version = app.getVersion();
+      saveSettings();
+    }
     createBuilding();
     tray = new Tray(buildingIcon(2));
     tray.on('click', openDetails);
@@ -353,14 +429,10 @@ else {
     app.on('will-quit', () => { stop(); clearInterval(keeping); life.keep(); });
     powerMonitor.on('suspend', () => life.keep());
     powerMonitor.on('resume', () => street?.reconnect());
-    let saidGoodbye = false;
     app.on('before-quit', (event) => {
-      if (!street || saidGoodbye) return;
-      // Turn off our lights on the street first, but never keep the PC waiting for long
+      if (!street || leaving) return;
       event.preventDefault();
-      saidGoodbye = true;
-      keepStreet();
-      Promise.race([street.close(), new Promise((resolve) => setTimeout(resolve, 2000))]).finally(() => app.quit());
+      sayGoodbye().finally(() => app.quit());
     });
     for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, place);
   });

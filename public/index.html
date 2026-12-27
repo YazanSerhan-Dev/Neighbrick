@@ -13,6 +13,7 @@
 <p id="label" hidden><strong id="who"></strong> <span id="what"></span></p>
 
 <main id="panel">
+  <div id="update" role="status" hidden><span id="update-text"></span> <button type="button" id="restart">Restart now</button></div>
   <fieldset id="tabs">
     <legend class="hidden">What to look at</legend>
     <label><input type="radio" name="tab" value="pc" checked><span>My PC</span></label>
@@ -46,11 +47,14 @@
   <label id="weeks-row" hidden>Weeks from now <input type="range" id="weeks" min="0" max="52" value="12"> <output id="weeks-out">12</output></label>
   <label id="size-row">Size on desktop <input type="range" id="size" min="0.5" max="4" step="0.25" value="2"> <output id="size-out">100%</output></label>
   <label id="music-row"><input type="checkbox" id="music"> Play music when gaming</label>
+  <label class="check"><input type="checkbox" id="automatic"> Look for updates by itself</label>
+  <p class="small" id="about"><span id="version"></span> <button type="button" class="link" id="look">Check now</button></p>
   </section>
 
   <section id="building" hidden>
     <h1 id="tall">–</h1>
     <p id="next-floor"></p>
+    <fieldset id="colors"><legend>Colour</legend></fieldset>
     <ul id="parts"></ul>
     <p class="small"><span id="since"></span> It grows from the hours you spend at this PC and never shrinks. The hours stay on this PC. Turn a part off to take it down, for you and your neighbours.</p>
   </section>

@@ -33,7 +33,8 @@ test('works when the extra Windows readings are missing', () => {
   assert.equal(next({ cpu: 5, idleSeconds: 0, fullScreen: false, foregroundGpu: null }), 'calm');
 });
 
-test('neighbours only ever see the mood, the floors and the parts', () => {
-  const view = publicView({ mood: 'busy', floors: 9, cpu: 80, app: 'secret', hours: { gaming: 50 }, parts: { arcade: 2, hours: 50 } });
-  assert.deepEqual(view, { mood: 'busy', floors: 9, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 } });
+test('neighbours only ever see the mood, the floors, the parts and the colour', () => {
+  const view = publicView({ mood: 'busy', floors: 9, cpu: 80, app: 'secret', hours: { gaming: 50 }, parts: { arcade: 2, hours: 50 }, color: 3 });
+  assert.deepEqual(view, { mood: 'busy', floors: 9, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 3 });
+  for (const color of [7, -1, 1.5, '3', null, undefined]) assert.equal(publicView({ mood: 'calm', floors: 5, color }).color, null);
 });

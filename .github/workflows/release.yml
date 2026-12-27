@@ -35,9 +35,11 @@ jobs:
         run: |
           cd dist
           sha256sum Neighbrick-Setup.exe > Neighbrick-Setup.exe.sha256
+          # Installed copies read latest.yml to find out that there is a new version
+          grep -qx "version: ${TAG#v}" latest.yml
           cat > notes.md <<'NOTES'
           Download **Neighbrick-Setup.exe** below and open it.
 
           The app isn't signed yet, so Windows may say it protected your PC. If you downloaded it from this page, choose **More info**, then **Run anyway**.
           NOTES
-          gh release create "$TAG" Neighbrick-Setup.exe Neighbrick-Setup.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "Neighbrick ${TAG#v}" --notes-file notes.md
+          gh release create "$TAG" Neighbrick-Setup.exe Neighbrick-Setup.exe.sha256 Neighbrick-Setup.exe.blockmap latest.yml --repo "$GITHUB_REPOSITORY" --title "Neighbrick ${TAG#v}" --notes-file notes.md

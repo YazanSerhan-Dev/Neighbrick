@@ -18,6 +18,9 @@ downloaded it from the link above, choose **More info**, then **Run anyway**. Yo
 don't need administrator rights, and you can remove it in Windows Settings like any
 other app.
 
+New versions download by themselves. A sign above your building then asks you to
+restart. If you choose **Later**, the update is installed the next time the app closes.
+
 ## Living with it
 
 - **Click** the building to look closer and try the other moods.
@@ -47,8 +50,8 @@ What you do decides what else appears:
 Residents move in as it grows. They stroll when you take it easy, hurry when the PC
 works hard, dance when you play and go home when you leave. Then the cat takes over.
 
-**My building** shows what comes next. You can take any part down there, for
-yourself and your neighbours.
+**My building** shows what comes next. You can also pick a colour there and take any
+part down, for yourself and your neighbours.
 
 ## Your street
 
@@ -87,10 +90,14 @@ systems yet.
 
 ## Privacy
 
-- Until you start or join a street, nothing leaves your computer. The app's windows
-  can never use the internet. Only [`lib/street.js`](lib/street.js) can.
-- On a street, your neighbours see your mood, your number of floors, the parts of
-  your building and the name you typed, if any. What is sent is decided in
+- Nothing about you or your PC leaves your computer until you start or join a street.
+  The app's windows can never use the internet. Only two files can:
+  [`lib/street.js`](lib/street.js) and [`desktop/updates.js`](desktop/updates.js).
+- The app looks for a new version on GitHub every six hours. GitHub can see your
+  internet address then, like any website you visit. You can turn this off under
+  **My PC**.
+- On a street, your neighbours see your mood, your number of floors, the parts and
+  colour of your building and the name you typed, if any. What is sent is decided in
   `publicView` in [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
   [`desktop/main.js`](desktop/main.js). **Look calm when I'm away** hides that you
   are away, but a PC that is off still goes dark.
