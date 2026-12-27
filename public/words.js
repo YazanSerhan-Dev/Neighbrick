@@ -1,3 +1,5 @@
+import { stageOf } from '../lib/trips.js';
+
 const DOING = {
   calm: 'is taking it easy', busy: 'is working hard', gaming: 'is gaming', asleep: 'is away', off: 'is offline',
 };
@@ -32,8 +34,15 @@ export const ROOM_FROM = {
 const OTHER_ROOMS = {
   lobby: ['Lobby', ''], attic: ['Bedrooms', ''], lift: ['Lift', ''], empty: ['Empty', 'a new room can open here'], boiler: ['Boiler room', 'burns harder when the processor works'],
 };
-/** What it says when you point at a room. */
-export function describeRoom({ room, used, own }) {
+const DOING_INSIDE = {
+  read: 'is reading', talk: 'is on air', dance: 'is dancing', play: 'is playing in the band', type: 'is working', watch: 'is watching a film',
+  paint: 'is painting', look: 'is looking at the finds', walk: 'is on the way somewhere',
+};
+/** What it says when you point at a room, or at something or someone in it. */
+export function describeRoom({ room, used, own, crew, i, act, where, find }) {
+  if (room === 'resident') return { who: own ? residentName(crew, i) : 'A resident', what: DOING_INSIDE[act] ?? 'is taking a break' };
+  if (find) return { who: capital(FIND_WORDS[find][0]), what: FIND_WORDS[find][1] };
+  if (room === 'museum') return { who: 'Museum', what: `things from ${PLACE_NAMES[where]}` };
   const [who, what] = OTHER_ROOMS[room] ?? [ROOM_NAMES[room], used ? (room === 'band' ? 'the band is playing' : own ? 'you were last here' : 'in use') : ''];
   return { who, what };
 }
@@ -42,6 +51,68 @@ export function roomNews(before, after) {
     const name = ROOM_NAMES[room].toLowerCase();
     return after[room] > 1 ? `The ${name} got bigger` : `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name} opened inside`;
   });
+}
+
+// Trips ------------------------------------------------------------------------
+
+const NAMES = ['Mira', 'Otis', 'Juno', 'Bram', 'Ines', 'Teo', 'Suki', 'Nilo', 'Wanda', 'Ravi', 'Elsa', 'Kofi', 'Lene', 'Tariq', 'Pia', 'Hugo', 'Amal', 'Enzo', 'Yuki', 'Sami', 'Olga', 'Noor', 'Rufus', 'Dara'];
+/** Steps of 7 through 24 names, so nobody in a building has the same one. */
+export const residentName = (crew, i) => NAMES[(crew + i * 7) % NAMES.length];
+export const bothNames = (crew, who) => who.map((i) => residentName(crew, i)).join(' and ');
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+export const PLACE_NAMES = { sea: 'the sea', forest: 'the old forest', mountains: 'the mountains', desert: 'the desert', city: 'the empty city', nowhere: 'the place that isn’t on the map' };
+export const placeTitle = (place) => capital(PLACE_NAMES[place]);
+
+/** What each find is called, and what there is to say about it. */
+export const FIND_WORDS = {
+  shell: ['a humming shell', 'It knows one song and won’t say where from.'],
+  bottle: ['a storm in a bottle', 'Better not open it.'],
+  octopus: ['an octopus', 'It waves back.'],
+  mushrooms: ['glowing mushrooms', 'They’re brighter when nobody looks.'],
+  door: ['a door', 'Now and then somebody knocks. From the other side.'],
+  owl: ['an owl clock', 'It’s always right, and it knows it.'],
+  cloud: ['a cloud on a string', 'It followed them to the van.'],
+  goat: ['a stone goat', 'Every morning it faces the other way.'],
+  lights: ['northern lights in a jar', 'They get stronger after dark.'],
+  cactus: ['a dancing cactus', 'It dances best when you play music.'],
+  hourglass: ['an hourglass that runs upwards', 'Nobody has seen it finish.'],
+  star: ['a fallen star', 'Still too hot to touch.'],
+  television: ['a television', 'It isn’t plugged in.'],
+  signal: ['a traffic light', 'It has one colour too many.'],
+  telephone: ['a ringing telephone', 'So far nobody has dared to answer.'],
+  model: ['a model of this building', 'Its lights go on when the real ones do.'],
+  hole: ['a hole', 'They rolled it up and put it in the van.'],
+  moon: ['a small moon', 'It was just lying there.'],
+};
+
+const DIARY = {
+  sea: ['{a} drives. {b} can smell the salt already.', 'The water is freezing. {a} went in anyway.', 'There’s sand everywhere, also in the sandwiches.'],
+  forest: ['The road gets narrower and the trees lean in.', 'Someone lives in the big tree. There was tea outside, for two.', '{b} keeps looking back. Something waved.'],
+  mountains: ['The van complains, but it climbs.', 'So much snow. {a} built a second van out of it.', 'Downhill all the way. {b} is singing.'],
+  desert: ['Nothing but sand since this morning, and one sign that said “no”.', 'They’re camping next to a skeleton. It’s very big and very polite.', '{a} emptied a whole dune out of one shoe.'],
+  city: ['Not one other car all day. The radio plays the same song on every station.', 'The traffic lights still work. One window is lit, high up. {b} waved, and someone waved back.', 'They locked the city behind them, to be safe.'],
+  nowhere: ['All the road signs are blank now.', 'Down is a matter of taste here. {a} had lunch on the ceiling.', 'They left tomorrow and will be back yesterday. Or the other way round.'],
+};
+const PARTS_OF_A_TRIP = ['going', 'there', 'returning'];
+/** What they have written so far, the newest line last. */
+export function diaryOf({ to, who }, part, crew) {
+  const [a, b] = who.map((i) => residentName(crew, i));
+  return DIARY[to].slice(0, PARTS_OF_A_TRIP.indexOf(part) + 1).map((line) => line.replaceAll('{a}', a).replaceAll('{b}', b));
+}
+
+export function describeTrip({ trip: { to, who, left, back }, crew }, now = Date.now()) {
+  const { part } = stageOf({ to, left, back }, now);
+  return { who: bothNames(crew, who), what: { going: `are on their way to ${PLACE_NAMES[to]}`, there: `are at ${PLACE_NAMES[to]}`, returning: 'are driving home' }[part] };
+}
+
+/** The signs above the roof. */
+export function tripNews({ kind, to, who, find }, crew) {
+  if (kind === 'map') return `New on the map: ${PLACE_NAMES[to]}`;
+  const names = bothNames(crew, who);
+  if (kind === 'packing') return `${names} are packing for a trip`;
+  if (kind === 'left') return `${names} left for ${PLACE_NAMES[to]}`;
+  return find ? `${names} are back, with ${FIND_WORDS[find][0]}` : `${names} are back from ${PLACE_NAMES[to]}`;
 }
 
 /** Someone came to your door. */

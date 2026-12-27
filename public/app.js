@@ -5,7 +5,8 @@ import { EXAMPLE_EVENTS } from '../lib/events.js';
 import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { exampleRooms, onlyOpen, ROOM_AT, ROOMS, roomsGrown } from '../lib/rooms.js';
-import { COLOR_NAMES, describe, describeEvent, EVENT_ADVICE, EVENT_NAMES, PART_NAMES, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
+import { ALL_FINDS, allFound, exampleFinds, foundAt, NO_FINDS, PACKING_MS, PLACE_IDS, PLACES, stageOf } from '../lib/trips.js';
+import { bothNames, COLOR_NAMES, describe, describeEvent, diaryOf, EVENT_ADVICE, EVENT_NAMES, FIND_WORDS, PART_NAMES, PLACE_NAMES, placeTitle, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,7 +57,7 @@ function example() {
   if (choice === 'live') return null;
   const hours = exampleHours($('weeks').valueAsNumber);
   const room = { calm: 'library', busy: 'lab', gaming: 'arcade', asleep: null }[choice];
-  return { private: EXAMPLES[choice], rooms: roomsGrown(exampleRooms($('weeks').valueAsNumber)), room, music: choice === 'calm', life: { hours, hidden: [], open: live?.life.open ?? [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
+  return { private: EXAMPLES[choice], rooms: roomsGrown(exampleRooms($('weeks').valueAsNumber)), room, music: choice === 'calm', finds: exampleFinds($('weeks').valueAsNumber), life: { hours, hidden: [], open: live?.life.open ?? [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
 }
 
 function setText(id, text) {
@@ -119,7 +120,7 @@ function show() {
   const shown = example(), isLive = shown === null;
   $('weeks-row').hidden = isLive;
   setText('weeks-out', $('weeks').value);
-  if (live) { showBuilding(live.life, live.public.color); showRooms(live.life, live, shown); }
+  if (live) { showBuilding(live.life, live.public.color); showRooms(live.life, live, shown); showTrips(live.trips, live.life.open); }
   const data = shown ?? live;
   if (!data) return;
 
@@ -137,24 +138,26 @@ function show() {
   setText('windows', mood === 'asleep' ? 'blinds down' : 'lit windows');
   setText('cars', networkBytesPerSecond > 3000 ? 'cars' : 'empty street');
   setText('floors', `${floors} floors`);
-  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open) };
+  const finds = data.finds ?? data.trips.finds;
+  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open), finds: data.life.open.includes('museum') ? finds : NO_FINDS };
   const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen.rooms)].join(', ')}”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen)].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
-  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
+  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, finds, trips: live?.trips, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');
+  scene.enter(lookingAt());
 }
 
-const roomNames = (rooms) => ROOMS.filter((room) => rooms[room]).map((room) => ROOM_NAMES[room].toLowerCase());
-const openRooms = (rooms) => { const names = roomNames(rooms); return names.length ? [`${names.length === 1 ? 'an open room' : 'open rooms'}: ${names.join(', ')}`] : []; };
+const roomNames = ({ rooms, finds }) => [...ROOMS.filter((room) => rooms[room]).map((room) => ROOM_NAMES[room].toLowerCase()), ...(finds && finds !== NO_FINDS ? ['museum'] : [])];
+const openRooms = (seen) => { const names = roomNames(seen); return names.length ? [`${names.length === 1 ? 'an open room' : 'open rooms'}: ${names.join(', ')}`] : []; };
 
 const ahead = () => (inside === null ? Number(document.querySelector('input[name=ahead]:checked').value) : 0);
 /** "Look ahead" in the Rooms tab: a full house, where everyone moves to another room now and then. */
 function later() {
   const weeks = ahead();
   if (!weeks) return {};
-  return { mood: 'calm', floors: grown(exampleHours(weeks)).floors, rooms: roomsGrown(exampleRooms(weeks)), room: ROOMS[Math.floor(Date.now() / 14_000) % ROOMS.length], music: true };
+  return { mood: 'calm', floors: grown(exampleHours(weeks)).floors, rooms: roomsGrown(exampleRooms(weeks)), finds: exampleFinds(weeks), room: ROOMS[Math.floor(Date.now() / 14_000) % ROOMS.length], music: true };
 }
 
 const roomRows = Object.fromEntries(ROOMS.map((room) => {
@@ -170,7 +173,7 @@ function showRooms({ rooms: hours, open }, now, example) {
   $('rooms-own').hidden = $('rooms-home').hidden = false;
   $(them ? 'rooms-own' : 'rooms-home').hidden = true;
   if (them) {
-    const names = roomNames(them.rooms), who = them.name || 'Your neighbour';
+    const names = roomNames(them), who = them.name || 'Your neighbour';
     setText('rooms-title', `${who}’s rooms`);
     setText('rooms-now', names.length ? `Open to visitors: ${names.join(', ')}.` : `${who} hasn’t opened any rooms to visitors yet, so you can only look around the lobby.`);
     return;
@@ -190,6 +193,86 @@ function showRooms({ rooms: hours, open }, now, example) {
     box.checked = open.includes(room);
   }
   $('visitors').hidden = !Object.values(levels).some(Boolean);
+}
+
+/** "3 hours", "2 days": rounded up, so nobody is late. */
+function roughly(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.ceil(minutes / 60 - 0.25);
+  return hours === 24 ? '1 day' : hours < 36 ? `${hours} hour${hours === 1 ? '' : 's'}` : `${Math.round(hours / 24)} days`;
+}
+
+const placeRows = Object.fromEntries([null, ...PLACE_IDS].map((place) => {
+  const choice = make('input', { type: 'radio', name: 'place', checked: place === null }), name = make('strong'), far = make('span', { className: 'long-way' }), there = make('span', { className: 'there' });
+  choice.addEventListener('change', () => window.pc.tripTo(place));
+  name.textContent = place ? placeTitle(place) : 'Let them choose';
+  const row = make('li', {}, make('label', {}, choice, name, far, there));
+  $('place-list').append(row);
+  return [place, { row, choice, far, there }];
+}));
+
+/** What is known about a place: what they found there, or what it takes to get there. */
+function aboutPlace(place, { finds, done, open }) {
+  const found = foundAt(finds, place).map((find) => FIND_WORDS[find][0]), left = PLACES[place].finds.length - found.length;
+  if (!open.includes(place)) {
+    const more = PLACES[place].after - done;
+    return place === 'nowhere' ? 'On the map once they’ve found something everywhere else.' : `On the map after ${more} more trip${more === 1 ? '' : 's'}.`;
+  }
+  if (!found.length) return 'Nobody has been there yet.';
+  const list = found.join(', ');
+  return `${list[0].toUpperCase()}${list.slice(1)}. ${left ? `${left} more to find.` : 'That’s everything.'}`;
+}
+
+/** The "Trips" tab: where they are and what they wrote, or where to go next. */
+function showTrips(trips, open) {
+  const { trip, next, crew, packing, alone, leaveAt, home, finds } = trips, now = Date.now();
+  $('trip-plan').hidden = trip !== null;
+  if (trip) {
+    const { part } = stageOf(trip, now), names = bothNames(crew, trip.who), left = trip.back - now;
+    setText('trip-title', { going: 'On the road', there: 'Far from home', returning: 'On the way home' }[part]);
+    setText('trip-now', { going: `${names} are on their way to ${PLACE_NAMES[trip.to]}.`, there: `${names} are at ${PLACE_NAMES[trip.to]}.`, returning: `${names} are driving home from ${PLACE_NAMES[trip.to]}.` }[part]);
+    setText('trip-when', left > 0 ? `Back in about ${roughly(left)}.` : 'They’ll be here any moment.');
+    list('diary', diaryOf(trip, part, crew));
+  } else if (next) {
+    const names = bothNames(crew, next);
+    setText('trip-title', 'Trips');
+    setText('trip-now', home ? `${bothNames(crew, home.who)} came home from ${PLACE_NAMES[home.to]}${home.find ? ` with ${FIND_WORDS[home.find][0]}` : ''}. ${names} go next.` : `${names} want to go on a trip.`);
+    setText('trip-when', packing ? `They’re packing and leave in about ${roughly(leaveAt - now)}.` : alone ? `They leave in about ${roughly(Math.max(PACKING_MS, leaveAt - now))}.` : 'They leave when you say so.');
+    list('diary', []);
+  }
+  if (document.activeElement !== $('trips-alone')) $('trips-alone').checked = alone;
+  setText('places-title', trip ? 'The map' : 'Where to?');
+  for (const place of [null, ...PLACE_IDS]) {
+    const { row, choice, far, there } = placeRows[place], reachable = place === null || trips.open.includes(place);
+    row.hidden = place === null && trip !== null;
+    choice.hidden = trip !== null || !reachable;
+    choice.checked = (trips.wish ?? null) === place;
+    row.firstChild.classList.toggle('plainly', choice.hidden);
+    row.classList.toggle('closed', !reachable);
+    const length = place ? `${roughly(PLACES[place].hours * 3_600_000)}` : '', about = place ? aboutPlace(place, trips) : '';
+    if (far.textContent !== length) far.textContent = length;
+    if (there.textContent !== about) there.textContent = about;
+  }
+  const count = allFound(finds).length;
+  $('to-museum').hidden = $('open-museum-row').hidden = count === 0;
+  setText('finds-now', count ? `${count} of ${ALL_FINDS.length} things brought home.` : 'Whatever they bring home gets a place in your building.');
+  $('open-museum').checked = open.includes('museum');
+}
+
+/** Changes a list only when it says something else. */
+function list(id, lines) {
+  if ([...$(id).children].map((li) => li.textContent).join('\n') !== lines.join('\n')) $(id).replaceChildren(...lines.map((line) => make('li', { textContent: line })));
+}
+$('leave-now').addEventListener('click', () => window.pc.leaveNow());
+$('trips-alone').addEventListener('change', () => { window.pc.tripsAlone($('trips-alone').checked); $('trips-alone').blur(); });
+$('open-museum').addEventListener('change', () => window.pc.shareRoom('museum', $('open-museum').checked));
+$('to-museum').addEventListener('click', () => goInside(null));
+
+/** What the picture shows: rooms, the residents on their trip, or the street. */
+function lookingAt() {
+  const tab = document.querySelector('input[name=tab]:checked').value;
+  return tab === 'trips' ? (live?.trips.trip && !scene.touring() ? 'road' : undefined) : inside;
 }
 
 /** The building on the desktop acts out the same example. */
@@ -259,12 +342,12 @@ const label = hangLabel();
 $('scene').addEventListener('pointermove', (event) => {
   const spot = scene.at(event.clientX, event.clientY);
   label(spot);
-  $('scene').classList.toggle('over', spot !== null && !spot.room && !spot.event);
+  $('scene').classList.toggle('over', spot !== null && !spot.room && !spot.event && !spot.trip);
 });
 // Click a building to go inside, and the air around it to come out again
 $('scene').addEventListener('click', (event) => {
   const spot = scene.at(event.clientX, event.clientY);
-  if (inside !== undefined) { if (!spot) openTab('building'); } else if (spot && !spot.event) goInside(spot.own ? null : spot.id);
+  if (inside !== undefined) { if (!spot) openTab('building'); } else if (spot && !spot.event && !spot.trip) goInside(spot.own ? null : spot.id);
 });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && inside !== undefined) openTab('building'); });
 $('rooms-home').addEventListener('click', () => goInside(null));
@@ -273,11 +356,11 @@ $('scene').addEventListener('pointerleave', () => label(null));
 
 function showTab() {
   const tab = document.querySelector('input[name=tab]:checked').value;
-  for (const name of ['pc', 'building', 'rooms', 'street']) $(name).hidden = tab !== name;
+  for (const name of ['pc', 'building', 'rooms', 'trips', 'street']) $(name).hidden = tab !== name;
   if (tab !== 'rooms') { inside = undefined; document.querySelector('input[name=ahead][value="0"]').checked = true; } else if (inside === undefined) inside = null;
   label(null);
   $('scene').classList.remove('over');
-  scene.enter(inside);
+  scene.enter(lookingAt());
   show();
 }
 $('tabs').addEventListener('change', showTab);

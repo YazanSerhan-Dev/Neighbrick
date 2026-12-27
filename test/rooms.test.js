@@ -45,7 +45,7 @@ test('visitors get only the rooms you opened, and no hint of the others', () => 
 
 test('open rooms do not change the size of a message, even with the longest name', () => {
   const keys = keysFor(createSecret()), big = Object.fromEntries(ROOMS.map((room) => [room, UNITS]));
-  const say = (name, rooms) => seal(keys, { v: 1, id: '0123456789abcdef', at: Date.now(), name, mood: 'gaming', floors: 34, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms }).length;
+  const say = (name, rooms) => seal(keys, { v: 1, id: '0123456789abcdef', at: Date.now(), name, mood: 'gaming', floors: 34, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms, finds: '777777' }).length;
   assert.equal(say('\u{1F3E0}'.repeat(20), big), say('', none));
 });
 

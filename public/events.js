@@ -36,6 +36,15 @@ export const VEHICLES = {
     put(6, 7, 10, 2, 0.5, left ? ['#7fc8ff', '#7fc8ff', '#4f9fe0'] : dark);
     put(8, 9, 10, 2, 0.5, left ? dark : ['#7fc8ff', '#7fc8ff', '#4f9fe0']);
   },
+  van(put, c) {
+    const dark = [c('#2c2b38'), c('#2c2b38'), c('#24232f')], cream = [c('#f6ead8'), c('#f6ead8'), c('#cdb79f')];
+    put(-9, 9, 0, 1, 0, dark);
+    put(-9, 9, 1, 3, 0, [c('#5fa8a0'), c('#5fa8a0'), c('#468d87')]);
+    put(-9, 8, 4, 3, 0, [cream[0], c('#a9cdd3'), c('#7fa6b3')]);
+    put(-9, 8, 7, 1, 0, cream);
+    put(-7, -2, 8, 3, 1, [c('#d8a67c'), c('#b98560'), c('#93644a')]);
+    put(-1, 4, 8, 4, 1.5, [c('#d9705a'), c('#b5503f'), c('#8f3a3c')]);
+  },
   lorry(put, c) {
     const dark = [c('#2c2b38'), c('#2c2b38'), c('#24232f')], crate = [c('#d8a67c'), c('#b98560'), c('#93644a')];
     put(-11, 11, 0, 1, 0, dark);

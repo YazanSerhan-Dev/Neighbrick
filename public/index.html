@@ -19,6 +19,7 @@
     <label><input type="radio" name="tab" value="pc" checked><span>My PC</span></label>
     <label><input type="radio" name="tab" value="building"><span>Building</span></label>
     <label><input type="radio" name="tab" value="rooms"><span>Rooms</span></label>
+    <label><input type="radio" name="tab" value="trips"><span>Trips</span></label>
     <label><input type="radio" name="tab" value="street"><span>Street</span></label>
   </fieldset>
 
@@ -81,6 +82,25 @@
       <ul id="room-list"></ul>
       <p class="small">Everything in a web browser counts for the library. Neighbrick keeps the hours for each room, never the names of your apps, and they stay on this PC. Friends see only the rooms you tick, and how big they are.</p>
     </div>
+  </section>
+
+  <section id="trips" hidden>
+    <h1 id="trip-title">Trips</h1>
+    <div aria-live="polite">
+      <p id="trip-now"></p>
+      <p id="trip-when"></p>
+      <ul id="diary" aria-label="What they wrote"></ul>
+    </div>
+    <div id="trip-plan">
+      <button type="button" id="leave-now">Leave now</button>
+      <label class="check"><input type="checkbox" id="trips-alone"> They may leave by themselves</label>
+    </div>
+    <h2 id="places-title"></h2>
+    <ul id="place-list"></ul>
+    <p id="finds-now"></p>
+    <button type="button" class="plain" id="to-museum">Go to the museum</button>
+    <label class="check" id="open-museum-row"><input type="checkbox" id="open-museum"> Friends can visit the museum</label>
+    <p class="small">Two of your residents take the van and bring something home. The clock keeps running while your PC is off, but they only come home when you’re there to see it.</p>
   </section>
 
   <section id="street" hidden>

@@ -4,7 +4,10 @@
 import { CRANE_ROOM, createEventScene, PARK_AT, VEHICLES } from './events.js';
 import { createInside, insideSize, WIDE } from './inside.js';
 import { createPeople, doorsOf, groundAt } from './people.js';
+import { lookOf } from './residents.js';
+import { createRoad, ROAD_VIEW } from './road.js';
 import { cleanRooms } from '../lib/rooms.js';
+import { cleanFinds, NO_FINDS, stageOf } from '../lib/trips.js';
 
 const HALF = 22;          // half the width of the widest part of the building
 const EDGE_BACK = -34;    // the plot of land runs from here...
@@ -14,6 +17,7 @@ const LOBBY = 15;
 const ROAD_IN = 34;
 const ROAD_OUT = 50;
 const PLOT = 80;           // how much road a neighbour's plot takes up
+const TOUR_SECONDS = 5.5;  // how long the van waits while people get in or out
 const TO_FIRST = 74;      // from the middle of your building to the first neighbour's
 
 // Brick colours: lit wall, shaded wall, awning
@@ -173,7 +177,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     return {
       id, seed, look, name: '', side: 'corner', da: 0, db: 0,
       mood: 'calm', floors: 5, shownFloors: 5, cpu: 0, memory: 30, parts: NO_PARTS,
-      rooms: cleanRooms(), room: null, music: false,
+      rooms: cleanRooms(), room: null, music: false, finds: NO_FINDS, crew: seed, away: [],
       body: layer(), front: layer(), smoke: [], smokeDue: 0, sleepers: [], sleepDue: 0,
     };
   }
@@ -192,10 +196,15 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   let laidOutFor = '';
   let lastBack = 0, lastStreet = 0, lastGrow = 0, last = 0;
   let cars = [], carDue = 0, carCount = 0;
-  let parked = null; // the fire engine or the lorry in front of your building
+  let parked = null; // the fire engine, the lorry or the residents' van in front of your building
+  let trip = null;   // where two of your residents are, if they are away
+  let tour = null;   // they are getting into the van right now, or out of it
+  let toured = 0;    // the last moment that this was played for
+  const road = createRoad({ noise, mix, rgb, css, reducedMotion });
   const inside = createInside({ noise, mix, rgb, css, reducedMotion });
-  let visiting;      // whose rooms you look at: null is you, undefined means you are outside
+  let visiting;      // whose rooms you look at: null is you, undefined means you are outside, 'road' is the trip
   let dip = null;    // the short dark moment on the way in or out
+  const onRoad = () => visiting === 'road' && trip !== null;
   const host = () => (visiting === undefined ? null : visiting === null ? own : neighbours.find((n) => n.id === visiting) ?? null);
 
   function extent() {
@@ -204,11 +213,12 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     if (backdrop && events.now.delivery) size.height += CRANE_ROOM;
     return size;
   }
-  const situation = () => `${window.innerWidth} ${window.innerHeight} ${window.devicePixelRatio} ${neighbours.length} ${host() ? insideSize(host().rooms).above : ''}`;
+  const situation = () => `${window.innerWidth} ${window.innerHeight} ${window.devicePixelRatio} ${neighbours.length} ${host() ? insideSize(host()).above : onRoad()}`;
 
   function layout() {
     laidOutFor = situation();
     if (host()) return layoutInside();
+    if (onRoad()) return layoutRoad();
     const { left, right, height } = extent();
     if (!backdrop) {
       // On the desktop the window has already been given the right size
@@ -235,8 +245,17 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     ]);
   }
 
+  function layoutRoad() {
+    const dpr = window.devicePixelRatio || 1, area = freeArea();
+    const fits = Math.min(area.height * dpr / ROAD_VIEW.height, area.width * dpr / ROAD_VIEW.width, 6 * dpr);
+    const scale = fits >= 2 ? Math.floor(fits) : Math.max(0.5, Math.floor(fits * 2) / 2);
+    resize(Math.ceil(area.canvasWidth * dpr / scale), Math.ceil(area.canvasHeight * dpr / scale), scale / dpr, () => [
+      Math.round((area.left + area.width / 2) * dpr / scale), Math.round(area.height * dpr / scale * 0.8),
+    ]);
+  }
+
   function layoutInside() {
-    const dpr = window.devicePixelRatio || 1, area = freeArea(), { width, above, below } = insideSize(host().rooms);
+    const dpr = window.devicePixelRatio || 1, area = freeArea(), { width, above, below } = insideSize(host());
     const fits = Math.min(area.height * dpr / (above + below), area.width * dpr / width, 5 * dpr);
     const scale = fits >= 2 ? Math.floor(fits) : Math.max(0.5, Math.floor(fits * 2) / 2);
     const high = Math.round(area.height * dpr / scale);
@@ -300,6 +319,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       }
     }
 
+    if (onRoad()) return; // out there is no city
     // The rest of the city, far away. Nobody lives there yet, so few lights are on.
     for (const [seed, tall, tint] of [[11, 0.3, 0.3], [29, 0.19, 0.58]]) {
       const color = css(mix(sky.horizon, mix(sky.top, sky.shade, 0.35), tint));
@@ -553,6 +573,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     p.dot(a, b, 5 + hop, 2, 2, c(skin));
     p.dot(a, b, 7 + hop, 2, 1, c(hair));
     if (carries === 'bag') p.dot(a + 1.5, b - 1.5, 1, 2, 2, c('#7a4e3a'));
+    else if (carries === 'crate') { p.dot(a, b, 8 + hop, 7, 6, c('#b98560')); p.dot(a, b, 13 + hop, 7, 1, c('#d8a67c')); p.dot(a, b, 9 + hop, 1, 3, '#ffe08a'); }
     else if (carries) GIFTS[carries].forEach((row, y) => row.forEach((letter, x) => {
       if (letter === '.') return;
       ctx.fillStyle = GIFT_COLORS[letter];
@@ -702,7 +723,9 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
 
   /** The fire engine or the lorry drives in, waits, and drives off again. */
   function driveIn(dt) {
-    const want = events.now.heat ? 'engine' : events.now.delivery ? 'lorry' : null;
+    if (tour && Date.now() - toured > 60_000) tour = null; // the road never got free, or nobody was looking
+    const want = events.now.heat ? 'engine' : events.now.delivery ? 'lorry' : tour ? 'van' : null;
+    if (parked?.kind === 'van' && parked.there && tour && (tour.t += dt) > TOUR_SECONDS) tour = null;
     if (!parked) {
       if (!want || cars.some((car) => !car.outer)) return;
       parked = { kind: want, at: 0, outer: false, leaving: false };
@@ -744,12 +767,38 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     carDue -= dt;
     if (network > 3000 && carDue <= 0 && !reducedMotion && !events.now.offline) {
       const paints = [['#e9c46a', '#d6a94c', '#ad8038'], ['#5fa8a0', '#468d87', '#356d6c'], ['#d9705a', '#c15a49', '#96423d'], ['#e8dcc8', '#cfc0ad', '#a4968c']];
-      cars.push({ at: 0, outer: carCount % 2 === 1 || Boolean(parked || events.now.heat || events.now.delivery), paint: paints[Math.floor(Math.random() * paints.length)] });
+      cars.push({ at: 0, outer: carCount % 2 === 1 || Boolean(parked || tour || events.now.heat || events.now.delivery), paint: paints[Math.floor(Math.random() * paints.length)] });
       carCount++;
       carDue = (6 - 5.4 * traffic) * (0.8 + Math.random() * 0.4);
     }
     for (const car of cars) car.at += dt * 27;
     cars = cars.filter((car) => car.at < carTrip(car).total);
+  }
+
+  /** The van comes to the door, for a trip that starts or ends right now. */
+  function playTour(moment, who, find) {
+    if (moment === toured) return;
+    toured = moment;
+    const { heat, delivery, offline } = events.now;
+    if (Date.now() - moment > 20_000 || reducedMotion || heat || delivery || offline) return;
+    tour = { home: find !== undefined, find, who: travellers(who), t: 0 };
+  }
+  const travellers = (who) => who.map((i) => ({ i, ...lookOf(noise, own.crew, i) }));
+
+  /** They walk from the front door to the van, or back. */
+  function drawTour(p, time) {
+    tour.who.forEach((person, n) => {
+      const path = [[14, 22], [14, 32], [-1 - n * 6, 32]], late = 0.4 + n * 0.9;
+      let way = (tour.home ? TOUR_SECONDS - 0.8 - (1 - n) * 0.9 - tour.t : tour.t - late) * 11;
+      if (tour.home && tour.t < 0.4 + n * 0.9) return;
+      if (way < 0) return; // still inside, or inside again
+      for (let i = 0; i < 2; i++) {
+        const [from, to] = [path[i], path[i + 1]], long = Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]);
+        if (way > long) { way -= long; if (i === 1 && tour.home) drawPerson(p, { ...person, a: to[0], b: to[1], pace: 1 + n * 0.1, carries: n === 0 && tour.find ? 'crate' : 'bag' }, time); continue; }
+        drawPerson(p, { ...person, a: from[0] + (to[0] - from[0]) * way / long, b: from[1] + (to[1] - from[1]) * way / long, walking: true, pace: 1 + n * 0.1, carries: tour.home && n === 0 && tour.find ? 'crate' : 'bag' }, time);
+        return;
+      }
+    });
   }
 
   function frame(time) {
@@ -763,11 +812,12 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       if (dip.t >= 1 && !dip.done) { dip.done = true; arrive(dip.to); }
       if (dip.t >= 2) dip = null;
     }
-    if (visiting !== undefined && !host()) arrive(undefined); // they moved out while you were there
+    if (visiting !== undefined && !host() && !onRoad()) arrive(undefined); // they moved out while you were there, or the trip is over
 
     // Resize events can arrive before the final size is known, so compare here instead
     if (laidOutFor !== situation()) layout();
     if (host()) return drawInside(time, dt);
+    if (onRoad()) return drawRoad(time, dt);
     const growing = [own, ...neighbours].filter((h) => h.shownFloors !== h.floors);
     if (growing.length && (reducedMotion || time - lastGrow > 70)) {
       for (const h of growing) h.shownFloors = reducedMotion ? h.floors : h.shownFloors + Math.sign(h.floors - h.shownFloors);
@@ -785,7 +835,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     for (const house of farToNear()) if (house.mood === 'asleep') drawCat(p, house, time);
     events.onTheWall(p, time);
     for (const person of people.outside()) drawPerson(p, person, time);
-    if (parked?.there) {
+    if (parked?.there && parked.kind === 'van') { if (tour) drawTour(p, time); } else if (parked?.there) {
       const [a, b, shirt, hair] = parked.kind === 'engine' ? [1, 30, '#e9c46a', '#e9c46a'] : [12, 31, '#ff8a3c', '#f6ead8'];
       drawPerson(p, { a, b, shirt, hair, skin: '#d9a57c', pace: 1 }, time);
       if (parked.kind === 'engine') events.water(p, time);
@@ -819,6 +869,13 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     inside.draw(ctx, ox, oy, W, H, sky, time, dip ? 0 : dt);
     const { x, y } = inside.chimney();
     for (const s of host().smoke) if (!s.fire) drawSmoke(s, host(), ox + x, oy - y);
+    drawDip();
+  }
+
+  function drawRoad(time, dt) {
+    if (dirty || time - lastBack > 60_000) { drawBackdrop(); dirty = false; lastBack = time; }
+    ctx.drawImage(back.c, 0, 0);
+    road.draw(ctx, ox, oy, W, H, sky, time, dt, { ...stageOf(trip), to: trip.to }, travellers(trip.who));
     drawDip();
   }
 
@@ -868,7 +925,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       }
       const [cpu, memory] = GUESS[n.mood];
       if (n.color !== null) house.look = LOOKS[n.color];
-      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory, rooms: cleanRooms(n.rooms), room: n.mood === 'gaming' && n.rooms?.arcade ? 'arcade' : null }, placeFor(i));
+      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory, rooms: cleanRooms(n.rooms), finds: cleanFinds(n.finds), room: n.mood === 'gaming' && n.rooms?.arcade ? 'arcade' : null }, placeFor(i));
     });
     // Someone with an older version doesn't say which colour they have, so give them a free one
     const free = new Set(LOOKS.filter((look) => ![own, ...neighbours].some((h) => h.look === look)));
@@ -883,14 +940,16 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   requestAnimationFrame(frame);
 
   return {
-    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, rooms, room = null, music = false, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
+    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, rooms, room = null, music = false, finds, trips = null, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
       const before = extent();
       const looks = () => JSON.stringify([own.mood, Object.values(events.now).map((e) => [e.kind, e.level]), neighbours.map((h) => [h.id, h.mood])]);
       const built = () => JSON.stringify([own, ...neighbours].map((h) => [h.parts, h.look, h.seed]));
       const looked = looks(), was = built();
-      Object.assign(own, { mood, floors, parts, cpu, memory, rooms: cleanRooms(rooms), room, music, look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
+      trip = trips?.trip ?? null;
+      Object.assign(own, { mood, floors, parts, cpu, memory, rooms: cleanRooms(rooms), room, music, finds: cleanFinds(finds), crew: trips?.crew ?? 0, away: trip?.who ?? [], look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
       network = traffic;
       events.set(happening);
+      if (trip) playTour(trip.left, trip.who); else if (trips?.home) playTour(trips.home.at, trips.home.who, trips.home.find);
       setNeighbours(list);
       visits = visited;
       if (host()) inside.set(host());
@@ -908,7 +967,11 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       if (!(px >= 0 && py >= 0 && px < W && py < H)) return null;
       if (host()) {
         const spot = inside.at(px - ox, oy - py);
-        return spot && { ...spot, own: host() === own, x: box.left + (ox + spot.x) / W * box.width, y: box.top + (oy - spot.y) / H * box.height };
+        return spot && { ...spot, own: host() === own, crew: host().crew, x: box.left + (ox + spot.x) / W * box.width, y: box.top + (oy - spot.y) / H * box.height };
+      }
+      if (onRoad()) {
+        const there = stageOf(trip).part === 'there';
+        return road.at(px - ox, oy - py, there) ? { trip, crew: own.crew, x: box.left + (ox + (there ? 34 : 0)) / W * box.width, y: box.top + (oy - 40) / H * box.height } : null;
       }
       const spot = events.places(parked && !parked.leaving && parked.at > 0 ? parked.at + carTrip(parked).leftEnd - 8 : null).findLast(([, left, right, top, bottom, along]) => {
         const dx = px - ox, dy = py - oy - (along === undefined ? 0 : dx / 2 + along);
@@ -921,11 +984,13 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       if (house === own && events.now.battery) return { ...signFor(own), event: events.now.battery };
       return house ? signFor(house) : null;
     },
-    /** Opens the wall of your own building (null) or a neighbour's (their id). Without an id you go back outside. */
+    /** Opens the wall of your own building (null) or a neighbour's (their id). 'road' follows the trip. Without anything you go back outside. */
     enter(to) {
       if ((dip && !dip.done ? dip.to : visiting) === to) return;
       if (reducedMotion) arrive(to); else dip = { to, t: 0 };
     },
+    /** Is the van at the door right now? */
+    touring: () => tour !== null || parked?.kind === 'van',
     /** Where a sign about your own building can hang. */
     home: () => signFor(own),
   };

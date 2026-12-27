@@ -78,6 +78,29 @@ no room yet, and you can add them to the list in
 
 Under **Rooms** you can look a year ahead and tick the rooms that friends may visit.
 
+## Trips
+
+Now and then two residents pack the van and drive off. After a few hours or days they
+come back with something strange, and it gets a place in the museum under the roof.
+
+![Four pixel-art scenes with the same van: camping by a lighthouse at night, on a road through a forest, by a snowed-in hut in the mountains, and in an empty city](docs/trips.png)
+
+| Where | How long | On the map |
+| --- | --- | --- |
+| The sea | 2 hours | From the start |
+| The old forest | 5 hours | From the start |
+| The mountains | 12 hours | After 2 trips |
+| The desert | A day | After 4 trips |
+| The empty city | 2 days | After 6 trips |
+| The place that isn't on the map | 3 days | Once they've found something everywhere else |
+
+There are three things to find in each place, and they never bring the same one twice.
+Under **Trips** you can see where they are and read what they write. You can also send
+them off yourself, choose where they go next, or have them stay home until you say so.
+
+The clock keeps running while your PC is off, but they only come home when you are
+there to see it. Friends can visit your museum if you tick that box.
+
 ## When something is wrong
 
 Trouble with your PC happens at your building too. Point at it to see what is going
@@ -142,7 +165,8 @@ systems yet.
   **My PC**.
 - On a street, your neighbours see your mood, your number of floors, the parts and
   colour of your building, the name you typed, if any, and the rooms you opened to
-  visitors. All rooms are closed at first. What is sent is decided in
+  visitors. All rooms are closed at first, and so is the museum. Friends never see
+  where your residents are or what they are called. What is sent is decided in
   `publicView` in [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
   [`desktop/main.js`](desktop/main.js). **Look calm when I'm away** hides that you
   are away, but a PC that is off still goes dark.
@@ -168,8 +192,10 @@ systems yet.
   [`lib/windows-space.ps1`](lib/windows-space.ps1) adds up the sizes of your folders.
   You see their names in the window, and the app forgets them when you close it.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
-  hours, some of them per room ([`lib/life.js`](lib/life.js)), and, encrypted by
-  Windows, your street. The only date in there is the day your building started.
+  hours, some of them per room ([`lib/life.js`](lib/life.js)), the trips and what they
+  brought home ([`lib/trips.js`](lib/trips.js)), and, encrypted by Windows, your
+  street. The only dates in there are the day your building started and when your
+  residents leave and come back.
 
 To use your own [ntfy server](https://docs.ntfy.sh/install/), set `STREET_RELAY` to
 its `https://` address. Everyone on the street has to use the same one.

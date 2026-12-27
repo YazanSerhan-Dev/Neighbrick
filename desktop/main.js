@@ -8,11 +8,12 @@ import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js'
 import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
 import { onlyOpen, ROOMS, roomsGrown } from '../lib/rooms.js';
+import { NO_FINDS } from '../lib/trips.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { deliveredNews, eventNews, GIFTS, growthNews, roomNews, visitNews } from '../public/words.js';
+import { deliveredNews, eventNews, GIFTS, growthNews, roomNews, tripNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
-import { openLife } from './life-file.js';
+import { openLife, openTrips } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
 import { measureDisk } from './space.js';
 import { loadStreet, saveStreet } from './street-file.js';
@@ -28,6 +29,7 @@ let details = null;
 let tray = null;
 let live = null;
 let life = null;    // what the building remembers
+let trips = null;   // where the residents went, and what they brought home
 let news = [];      // small signs above the roof, shown one after another
 let updates = null;
 let askAfter = 0;   // "Later" means not before this moment
@@ -46,6 +48,7 @@ const RELAY = cleanRelay(process.env.STREET_RELAY);
 let street = null; // the live connection, or null when you live alone
 let streetInfo = { secret: null, name: '', hideAway: false };
 
+const OPENABLE = [...ROOMS, 'museum']; // what you can open to visitors
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const streetFile = () => join(app.getPath('userData'), 'street.bin');
 
@@ -59,7 +62,7 @@ function loadSettings() {
     if (typeof saved.version === 'string') settings.version = saved.version;
     for (const [name, { left, told }] of Object.entries(saved.disks ?? {})) if (/^[A-Z]$/.test(name)) settings.disks[name] = { left: Number(left) || 0, told: Number(told) || 0 };
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
-    if (Array.isArray(saved.openRooms)) settings.openRooms = ROOMS.filter((room) => saved.openRooms.includes(room));
+    if (Array.isArray(saved.openRooms)) settings.openRooms = OPENABLE.filter((room) => saved.openRooms.includes(room));
   } catch (error) {
     // First start: any colour, so friends don't all begin with the same building
     if (error.code === 'ENOENT') { settings.color = Math.floor(Math.random() * COLORS); saveSettings(); }
@@ -83,7 +86,7 @@ function announce(...texts) {
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
   const { mood, floors, parts, color } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms) };
+  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS };
 }
 
 function paint(color) {
@@ -188,7 +191,7 @@ function refresh() {
   const data = shown();
   if (!data) return;
   place();
-  building?.webContents.send('shown', { ...data, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
+  building?.webContents.send('shown', { ...data, trips: live?.trips ?? null, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
   tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
 }
 
@@ -202,7 +205,7 @@ function sendAbout() {
 /** Saves everything and turns off our lights on the street, but never keeps the PC waiting for long. */
 function sayGoodbye() {
   leaving = true;
-  life.keep();
+  keepAll();
   if (!street) return Promise.resolve();
   keepStreet();
   return Promise.race([street.close(), new Promise((resolve) => setTimeout(resolve, 2000))]);
@@ -237,20 +240,35 @@ function eventsNow(facts) {
   return events;
 }
 
+function keepAll() {
+  life.keep();
+  trips.keep();
+}
+
+/** After you decided something about a trip. */
+function tellTrips() {
+  if (live) live.trips = trips.view();
+  trips.keep();
+  refresh();
+  if (live) details?.webContents.send('live', live);
+}
+
 function onReading({ mood, here, facts, room, lately, music, ...data }) {
   const before = grown(life.hours), roomsBefore = roomsGrown(life.rooms);
   life.add({ mood, here, room, music });
   const { floors, parts } = grown(life.hours), rooms = roomsGrown(life.rooms);
+  const travelled = trips.step({ here, floors });
   live = {
     ...data,
     events: eventsNow(facts),
     // The inside of your building. Friends get only the rooms you opened, in forNeighbours.
-    rooms, room: lately, music,
+    rooms, room: lately, music, trips: trips.view(),
     life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
   const grew = [...growthNews(before, { floors, parts }), ...roomNews(roomsBefore, rooms)];
-  if (grew.length) { life.keep(); announce(...grew); }
+  grew.push(...travelled.map((news) => tripNews(news, live.trips.crew)));
+  if (grew.length) { keepAll(); announce(...grew); }
   // Step aside only for a full-screen app on the same screen as the building
   const physical = data.fullScreenOn && screen.screenToDipRect(null, data.fullScreenOn);
   steppedAside = sameScreen(physical, currentDisplay().bounds);
@@ -278,7 +296,7 @@ function createBuilding() {
   lockDown(building);
   building.setIgnoreMouseEvents(true, { forward: true });
   building.on('closed', () => { building = null; });
-  building.on('session-end', () => life.keep()); // Windows is shutting down
+  building.on('session-end', () => keepAll()); // Windows is shutting down
   building.webContents.on('did-finish-load', refresh);
   building.loadFile(here('../public/desktop.html'));
 }
@@ -435,11 +453,22 @@ ipcMain.on('show-part', (event, name, on) => {
   setSetting('hiddenParts', Object.keys(PARTS).filter((part) => (part === name ? !on : settings.hiddenParts.includes(part))));
 });
 ipcMain.on('share-room', (event, name, on) => {
-  if (!from(event, details) || !ROOMS.includes(name)) return;
-  setSetting('openRooms', ROOMS.filter((room) => (room === name ? on === true : settings.openRooms.includes(room))));
-  if (live) live.life.open = settings.openRooms;
+  if (!from(event, details) || !OPENABLE.includes(name)) return;
+  setSetting('openRooms', OPENABLE.filter((room) => (room === name ? on === true : settings.openRooms.includes(room))));
+  if (live) {
+    live.life.open = settings.openRooms;
+    details.webContents.send('live', live); // before the street, or the tick would jump back for a moment
+  }
   tellStreet();
   sendStreetToDetails();
+});
+ipcMain.on('trip-to', (event, place) => { if (from(event, details)) { trips.wishFor(place); tellTrips(); } });
+ipcMain.on('trips-alone', (event, on) => { if (from(event, details)) { trips.mayLeaveAlone(on === true); tellTrips(); } });
+ipcMain.on('trip-leave', (event) => {
+  const news = from(event, details) ? trips.leave() : null;
+  if (!news) return;
+  tellTrips();
+  announce(tripNews(news, live.trips.crew));
 });
 ipcMain.on('resize', (event, steps) => { if (from(event, building) && !drag) setSize(settings.size + Math.sign(steps) * SIZES.step); });
 ipcMain.on('set-size', (event, size) => { if (from(event, details)) setSize(size); });
@@ -500,6 +529,7 @@ else {
 
     loadSettings();
     life = openLife(join(app.getPath('userData'), 'life.json'));
+    trips = openTrips(join(app.getPath('userData'), 'trips.json'));
     updates = createUpdates({ onChange: () => { buildMenu(); refresh(); sendAbout(); } });
     updates.automatic(settings.updates);
     if (settings.version !== app.getVersion()) {
@@ -513,9 +543,9 @@ else {
     buildMenu();
     restoreStreet();
     const stop = watchPc(onReading);
-    const keeping = setInterval(() => life.keep(), 60_000);
-    app.on('will-quit', () => { stop(); clearInterval(keeping); life.keep(); });
-    powerMonitor.on('suspend', () => life.keep());
+    const keeping = setInterval(() => keepAll(), 60_000);
+    app.on('will-quit', () => { stop(); clearInterval(keeping); keepAll(); });
+    powerMonitor.on('suspend', () => keepAll());
     powerMonitor.on('resume', () => street?.reconnect());
     app.on('will-quit', () => stopMeasuring?.());
     app.on('before-quit', (event) => {
