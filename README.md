@@ -4,14 +4,24 @@ A pixel-art building that stands on your desktop, lives the way your computer do
 and grows with the time you spend together.
 
 Friends' buildings can stand next to yours, on a small street that you share. You
-can knock on their doors and leave them gifts.
+can knock on their doors and leave them gifts. Or go in yourself: walk through the house
+that you all share, visit their rooms and slap them.
 The plan is to grow that into a city where every building is a real computer.
 
 ![Seven pixel-art buildings on a street corner at dusk. Some have neon signs, factory chimneys, a café or climbing plants, and people walk along the pavement](docs/street.png)
 
 ## Download
 
-**[Download for Windows](https://github.com/YazanSerhan-Dev/Neighbrick/releases/latest/download/Neighbrick-Setup.exe)**, open the file, and your building appears.
+**[Download for Windows](https://github.com/YazanSerhan-Dev/Neighbrick/releases/latest/download/Neighbrick-Setup.exe)**, open the file, and choose what you want to see:
+
+| | |
+| --- | --- |
+| **Buildings** | A small building in the corner of your screen, with your friends' buildings next to it |
+| **Rooms** | A window with [everyone at their desk](#the-room) and a living room to meet in |
+| **Play** | [The house itself](#play), in 3D, with you in it |
+
+The app starts with what you chose last time. The same three buttons are always at the top
+of its window, so you can switch whenever you like.
 
 The app isn't signed yet, so Windows may say it protected your PC. If you
 downloaded it from the link above, choose **More info**, then **Run anyway**. You
@@ -23,7 +33,7 @@ restart. If you choose **Later**, the update is installed the next time the app 
 
 ## Living with it
 
-- **Click** the building to go inside. From there you can also try the other moods.
+- **Click** the building to open its window and go inside. There you can also try the other moods.
 - **Drag** it anywhere, on any screen.
 - **Scroll** on it to make it bigger or smaller.
 - **Right-click** it, or the small building near the clock, to hide it, start it
@@ -75,12 +85,11 @@ A room opens after 15 minutes and gets bigger after 8 and 50 hours. The app know
 common programs, and the games that Windows knows. The others have no room yet, and you can
 add them to the list in [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1).
 
-Under **Rooms** you can look a year ahead and tick the rooms that friends may visit.
+Under **Inside** you can look a year ahead and tick the rooms that friends may visit.
 
 ## The room
 
-Neighbrick has a second look. Right-click your building and choose **Look**, then
-**Room**. You get a window with a house that is cut open: a corner for everyone on your
+Press **Rooms** at the top of the window. You get another one with a house that is cut open: a corner for everyone on your
 street, and a living room below that you share.
 
 ![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Small microphones next to the names say who can be heard, and the name of whoever talks is lit. Speech bubbles hang above three of them. Shelves on the walls hold rare things, like a small lighthouse and a golden arcade machine](docs/room.webp)
@@ -157,6 +166,44 @@ the room are always made up. They show the kind of app, never what is really in 
 
 Click your corner to go inside your building, or a friend's corner to visit them. Drag the
 living room to move the window, and choose under **You in the room** who you want to be.
+
+## Play
+
+Press **Play**, and you stand in the living room yourself. Behind it is a hallway with a room
+for everyone on your street, with their real screens on the desk.
+
+![Four pictures from the game: a slap in the living room with stars around somebody's head, somebody at the desk in their own room, somebody in a green dragon suit in front of the wardrobe with clothes to choose from, and an arcade machine with a list of best scores](docs/play.webp)
+
+| Key | What it does |
+| --- | --- |
+| W A S D, Shift, Space | Walk, run, jump |
+| Mouse | Look around |
+| Click | Slap whoever is in front of you, or throw what you hold |
+| E | Use what you look at: lamps, the TV, the record player, the bell, doors, seats, pillows, popcorn, the cat |
+| F5 or C | Change between your own eyes, from behind and from the front |
+| G, or 1 to 8 | Wave, dance, floss, cheer, laugh, point, sit on the floor, fall asleep |
+| Tab | Who is here, and how long a message takes to them and back |
+| Enter | Write something. It is the same chat as in the room |
+| V | Microphone on and off |
+| Q | Put something down |
+| F11, Escape | Full screen, menu |
+
+- **Clothes** are in the wardrobe next to the door. Most of them are free. Six belong to the
+  [rare things](#rare-things), like a dragon suit and a golden crown, and you have to finish
+  those first. They only show in the game: the people in **Rooms** are films.
+- **Your door** is up to you: open, closed, or friends have to knock. When somebody knocks,
+  press O to let them in. Nobody can be locked in.
+- **The arcade machine** has three small games, and a list with the best scores on your street.
+- Playing Neighbrick counts as gaming, like any other game.
+- Friends who aren't playing sit in their room, or in the living room if they hang out there.
+  You can visit them, but not slap them.
+- If your graphics card has a hard time, the picture gets a little less sharp by itself. Under
+  **Picture and sound** in the menu you can choose that yourself.
+
+There is no game server. The PCs of friends who play talk straight to each other, so the first
+time the app tells you what that means and asks if you want it. If you say no, you can still
+look around alone. Some internet connections don't allow it, often mobile ones and those of
+schools and companies. Then the list behind Tab says so.
 
 ## Trips
 
@@ -261,7 +308,7 @@ systems yet.
 - Nothing about you or your PC leaves your computer until you start or join a street.
   The app's windows can't load anything from the internet. Only two files can use it,
   [`lib/street.js`](lib/street.js) and [`desktop/updates.js`](desktop/updates.js), and, if
-  you turn on voice, [`public/voice.js`](public/voice.js).
+  you turn on voice or play together, [`public/voice.js`](public/voice.js).
 - The app looks for a new version on GitHub every six hours. GitHub can see your
   internet address then, like any website you visit. You can turn this off under
   **My PC**.
@@ -294,17 +341,26 @@ systems yet.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
   can't read them, but it can see your internet address, and when messages are sent. It
   keeps them for 12 hours, still encrypted. All have the same size, except when you write a
-  lot at once. Your neighbours can't see your address, unless you turn on voice.
+  lot at once. Your neighbours can't see your address, unless you turn on voice or play
+  together.
 - Voice is off until you turn it on. While you hang out with it, your PC connects straight to
   the PCs of the friends who are there and have it on too, so they can find out your internet
   address, and you theirs. An address says roughly where you live and who your internet
   provider is. To connect, each PC asks a public server of Cloudflare for its own address, so
   Cloudflare sees that address too. The addresses travel encrypted over the street, like
   everything else.
+- Playing together works the same way, and is off until you say yes. While the game is open
+  after that, your PC connects to those of all friends who play, hang out with voice on, or
+  do so later. They get where you are and what you do in the house, what you wear, how you
+  set your door and your best scores. What they can send is checked in
+  [`lib/together.js`](lib/together.js). When you leave the game, the connections close.
 - What you say is encrypted from PC to PC. It is never recorded, and never passes through a
-  server. The app can use the microphone only in the living room and only after your click.
-  Friends see whether it is on.
-- Anyone who has the invite can join, read the street, listen in the living room and pretend
+  server. The app can use the microphone only in the living room and in the game, and only
+  after you turn it on there. Friends see whether it is on.
+- Friends on your street also get your clothes and how you set your door when you don't play,
+  so your room looks right when they visit it. What you wear is a code of 21 letters
+  ([`lib/outfit.js`](lib/outfit.js)).
+- Anyone who has the invite can join, read the street, listen in the living room, play and pretend
   to be someone on it. You always see who is there. Treat the invite like a key.
 - App names are never saved, shown or sent, and window titles are never read. A small
   script, [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), looks at which app is in
@@ -320,7 +376,8 @@ systems yet.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
   hours, some of them per room ([`lib/life.js`](lib/life.js)), the trips and what they
   brought home ([`lib/trips.js`](lib/trips.js)), how far you are with the rare things
-  ([`lib/rare.js`](lib/rare.js)), and, encrypted by Windows, your street with what was said in
+  ([`lib/rare.js`](lib/rare.js)), your clothes, your best scores and those of your friends,
+  and, encrypted by Windows, your street with what was said in
   the last seven days, at most 200 lines. The only other dates in there are the day your
   building started, the last day you used it, when your residents leave and come back, and
   when your neighbours last sent something. Leaving the street deletes the chat from your PC, but
@@ -339,7 +396,9 @@ npm start
 ```
 
 The people and places in the room are films made with the small 3D studio in
-[`studio`](studio/README.md). You only need it to change how they look or move.
+[`studio`](studio/README.md). It also makes the house and the clothes for the game, which draws
+them live with WebGL 2 ([`public/game`](public/game)). You only need the studio to change how
+things look or move.
 
 `npm run build` makes the installer in the `dist` folder. To run the tests:
 

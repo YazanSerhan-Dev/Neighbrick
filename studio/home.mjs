@@ -25,6 +25,9 @@ export const book = (g, X, w, h, d, color) => g.box(then(X, xf([w / 2, h / 2, 0]
 export const mug = (g, X, color, full = true) => { g.lathe(X, [[0.0001, 0], [0.034, 0], [0.04, 0.006], [0.041, 0.09], [0.038, 0.092], [0.0365, 0.088], [0.0355, 0.012], [0.0001, 0.01]], 'ceramic', { color }); const p = []; for (let i = 0; i <= 14; i++) { const a = -Math.PI / 2 + i / 14 * Math.PI; p.push([0.039 + Math.cos(a) * 0.026, 0.047 + Math.sin(a) * 0.028, 0]); } g.tube(p, 0.0052, 'ceramic', { X, color }); if (full) g.lathe(X, [[0.0001, 0.077], [0.0368, 0.077]], 'coffee'); };
 export const frame = (g, X, w, h, tex, mat = 'walnut') => { for (const [x, y, a, b] of [[0, h / 2 + 0.012, w / 2 + 0.024, 0.012], [0, -h / 2 - 0.012, w / 2 + 0.024, 0.012], [w / 2 + 0.012, 0, 0.012, h / 2], [-w / 2 - 0.012, 0, 0.012, h / 2]]) g.box(then(X, xf([x, y, 0.014])), [a, b, 0.014], mat, { r: 0.003 }); g.picture(then(X, xf([0, 0, 0.012])), w, h, tex); g.picture; };
 
+/** One of the two on the sofa. */
+export const pillow = (g, X, col, h) => { const f = (x, y, z) => { const b = 0.062 * Math.sqrt(Math.max(0, 1 - (x / h) ** 2)) * Math.sqrt(Math.max(0, 1 - (y / h) ** 2)); return Math.max((Math.abs(z) - 0.008 - b) * 0.55, Math.abs(x) - h + 0.02 * (1 - (y / h) ** 2), Math.abs(y) - h + 0.02 * (1 - (x / h) ** 2)) + 0.003 * noise(x * 16, y * 16, z * 16); }; g.sdf(f, [[-h - 0.03, -h - 0.03, -0.1], [h + 0.03, h + 0.03, 0.1]], 0.008, 'knit', { X, color: col }); };
+
 export const DOOR = { x0: -3.3, x1: -2.45, h: 2.05 };
 /** A way out: a frame, and a piece of hallway with a lamp behind it. X is on the floor in the middle, facing the room. */
 export function doorway(g, X, w, h) {
@@ -62,7 +65,7 @@ export const PARTS = {
     g.box(at(x, y0 - 0.02, 0.06), [w / 2 + 0.14, 0.02, 0.1], 'trim', { r: 0.01 });
     for (const [a, b, c, d] of [[0, h / 2 - 0.025, w / 2, 0.025], [0, -h / 2 + 0.03, w / 2, 0.03], [w / 2 - 0.025, 0, 0.025, h / 2], [-w / 2 + 0.025, 0, 0.025, h / 2], [-w / 6, 0, 0.022, h / 2], [w / 6, 0, 0.022, h / 2], [0, 0.32, w / 2, 0.013]]) g.box(at(x + a, cy + b, -0.08), [c, d, 0.028], 'trim', { r: 0.006 });
     g.box(at(x, cy, -0.085), [w / 2, h / 2, 0.002], 'glass', { r: 0.0005 });
-    g.picture(at(x - 0.02, 1.62, -3.6), 4.7, 2.7, 'city');
+    if (g.live) g.outside(x - 0.02, 1.62, -3.6, 4.7, 2.7); else g.picture(at(x - 0.02, 1.62, -3.6), 4.7, 2.7, 'city');
     // Curtains
     g.tube([[x - w / 2 - 0.62, 2.66, 0.13], [x + w / 2 + 0.62, 2.66, 0.13]], 0.014, 'brass'); for (const s of [-1, 1]) g.ball(at(x + s * (w / 2 + 0.64), 2.66, 0.13), 0.032, 'brass');
     for (const s of [-1, 1]) { const x0 = x + s * (w / 2 + 0.55), wide = 0.5, f = (u, v) => { const y = 2.66 - v * 2.6, tie = Math.exp(-(((y - 1.12) / 0.33) ** 2)), ww = wide * (1 - 0.5 * tie), a = u * 15 * Math.PI, amp = 0.034 * (0.45 + 0.75 * Math.min(1, v * 3)) * (1 - 0.45 * tie); return [x0 - s * (u * ww - 0.02) + 0.01 * Math.sin(v * 9 + u * 5), y, 0.13 + Math.sin(a + 0.35 * Math.sin(v * 5)) * amp + 0.012 * noise(u * 6, v * 5, 2 + s)]; };
@@ -87,8 +90,7 @@ export const PARTS = {
     put([rbox([0, 0.23, 0], [0.96, 0.09, 0.43], 0.03)], [[-1.02, 0.1, -0.5], [1.02, 0.36, 0.5]]);
     put([rbox([0, 0.52, -0.37], [0.98, 0.31, 0.09], 0.07, rx(-0.1))], [[-1.06, 0.12, -0.6], [1.06, 0.95, -0.2]]);
     for (const s of [-1, 1]) { put([rbox([s * 1.0, 0.37, 0], [0.105, 0.235, 0.45], 0.075)], [[s * 1.0 - 0.15, 0.08, -0.52], [s * 1.0 + 0.15, 0.66, 0.52]]); put([rbox([s * 0.445, 0.385, 0.05], [0.437, 0.075, 0.41], 0.055, I3, 0.01, 0.028)], [[s * 0.445 - 0.5, 0.26, -0.42], [s * 0.445 + 0.5, 0.52, 0.52]]); put([rbox([s * 0.445, 0.66, -0.235], [0.425, 0.21, 0.085], 0.075, mm(rx(-0.2), I3), 0.01)], [[s * 0.445 - 0.5, 0.38, -0.46], [s * 0.445 + 0.5, 0.95, 0.0]]); for (const z of [-0.36, 0.36]) g.lathe(then(SOFA, xf([s * 0.93, 0, z])), [[0.0001, 0], [0.016, 0], [0.026, 0.145]], 'walnut', { segs: 20 }); }
-    const pil = (X, col, h) => { const f = (x, y, z) => { const b = 0.062 * Math.sqrt(Math.max(0, 1 - (x / h) ** 2)) * Math.sqrt(Math.max(0, 1 - (y / h) ** 2)); return Math.max((Math.abs(z) - 0.008 - b) * 0.55, Math.abs(x) - h + 0.02 * (1 - (y / h) ** 2), Math.abs(y) - h + 0.02 * (1 - (x / h) ** 2)) + 0.003 * noise(x * 16, y * 16, z * 16); }; g.sdf(f, [[-h - 0.03, -h - 0.03, -0.1], [h + 0.03, h + 0.03, 0.1]], 0.008, 'knit', { X: then(SOFA, X), color: col }); };
-    pil(xf([-0.8, 0.66, 0.03], euler([-0.32, 0.45, 0.12])), '#e2d3b4', 0.2); pil(xf([0.8, 0.66, 0.02], euler([-0.35, -0.4, -0.14])), '#2f6f73', 0.2);
+    if (!g.live) for (const [x, z, turn, color] of [[-0.8, 0.03, [-0.32, 0.45, 0.12], '#e2d3b4'], [0.8, 0.02, [-0.35, -0.4, -0.14], '#2f6f73']]) pillow(g, then(SOFA, xf([x, 0.66, z], euler(turn))), color, 0.2); // in the game you can throw them
     // A blanket over the arm
     g.sheet((u, v) => { const a = (v - 0.5) * 1.15, r = 0.125, x = Math.abs(a) < 0.2 ? Math.sin(a / 0.2 * Math.PI / 2) * r : Math.sign(a) * r, y = Math.abs(a) < 0.2 ? 0.612 + Math.cos(a / 0.2 * Math.PI / 2) * 0.02 : 0.612 - (Math.abs(a) - 0.2) * (a < 0 ? 0.42 : 1); return [1.0 + x + 0.006 * Math.sin(u * 22) * Math.min(1, Math.abs(a) * 3), y, 0.02 + (u - 0.5) * 0.42 + 0.01 * Math.sin(v * 8)]; }, 60, 60, 'knit', { X: SOFA, colorAt: (u, v) => (Math.floor(v * 22) % 5 === 0 ? '#c98a3a' : Math.floor(u * 14) % 7 === 0 ? '#e7d9bd' : '#efe4cd') });
   },
@@ -116,7 +118,7 @@ export const PARTS = {
   },
   sideboard(g) {
     const X = SIDEBOARD; g.box(then(X, xf([0, 0.42, 0])), [0.78, 0.27, 0.22], 'walnut', { r: 0.008 }); g.box(then(X, xf([0, 0.42, 0.02])), [0.75, 0.24, 0.205], 'black'); for (const x of [-0.7, 0.7]) for (const z of [-0.15, 0.15]) g.lathe(then(X, xf([x, 0, z])), [[0.0001, 0], [0.012, 0], [0.02, 0.16]], 'brass', { segs: 14 });
-    g.box(then(X, xf([0.2, 0.42, 0.21])), [0.012, 0.25, 0.016], 'walnut'); for (const x of [0.485]) { g.box(then(X, xf([x, 0.42, 0.215])), [0.265, 0.235, 0.01], 'oak', { r: 0.003 }); g.ball(then(X, xf([x - 0.21, 0.42, 0.235])), 0.012, 'brass', { rings: 10, segs: 14 }); }
+    g.box(then(X, xf([0.2, 0.42, 0.21])), [0.012, 0.25, 0.016], 'walnut'); for (const x of [0.485]) { g.box(then(X, xf([x, 0.42, 0.217])), [0.265, 0.235, 0.01], 'oak', { r: 0.003 }); g.ball(then(X, xf([x - 0.21, 0.42, 0.235])), 0.012, 'brass', { rings: 10, segs: 14 }); }
     let x = -0.735; for (let i = 0; x < 0.17; i++) { const w = 0.006 + rnd(i, 4) * 0.011; g.box(then(X, xf([x + w / 2, 0.36 + rnd(i, 5) * 0.004, 0.07 + rnd(i, 6) * 0.03], rz(-0.02 - rnd(i, 3) * 0.03))), [w / 2 - 0.0007, 0.155, 0.15], 'paper', { color: ['#b8452f', '#e2d3b0', '#2f5f63', '#1f2430', '#d79b3a', '#6f4f86', '#efe7d6', '#3f6b45', '#c97d8a', '#23313f'][Math.floor(rnd(i, 7) * 10)], r: 0.001 }); x += w; }
     // Record player
     const R = then(X, xf([-0.36, 0.69, 0.0])); g.box(then(R, xf([0, 0.045, 0])), [0.22, 0.04, 0.17], 'oak', { r: 0.008 }); g.lathe(then(R, xf([-0.035, 0.085, 0])), [[0.0001, 0], [0.142, 0], [0.144, 0.006], [0.142, 0.014], [0.0001, 0.014]], 'steel', { segs: 64 }); g.lathe(then(R, xf([-0.035, 0.1, 0])), [[0.0001, 0], [0.14, 0], [0.14, 0.003]], 'black', { segs: 64 }); g.sheet((u, v) => on(then(R, xf([-0.035, 0.1035, 0])), [Math.cos(-u * 6.2832) * v * 0.139, 0, Math.sin(-u * 6.2832) * v * 0.139]), 64, 24, 'black', { colorAt: (u, v) => v < 0.34 ? '#e08a3a' : '#ffffff' });

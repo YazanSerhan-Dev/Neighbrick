@@ -12,13 +12,30 @@
 
 <p id="label" hidden><strong id="who"></strong> <span id="what"></span></p>
 
+<section id="choose" aria-labelledby="choose-title" hidden>
+  <div>
+    <h1 id="choose-title">What do you want to see?</h1>
+    <p>You can switch at any time with the buttons in this window.</p>
+    <div id="cards">
+      <button type="button" data-look="building"><img src="start/buildings.webp" alt="" width="640" height="400"><strong>Buildings</strong><span>A small building in the corner of your screen, with your friends’ buildings next to it.</span></button>
+      <button type="button" data-look="room"><img src="start/rooms.webp" alt="" width="640" height="400"><strong>Rooms</strong><span>A window with everyone at their desk, a living room to meet in, chat and voice.</span></button>
+    </div>
+    <button type="button" data-look="play" id="choose-play"><img src="start/play.webp" alt="" width="640" height="260"><span><strong>Play</strong> Or go in yourself: walk through the house, visit rooms and slap your friends.</span></button>
+  </div>
+</section>
+
 <main id="panel">
+  <div id="views" role="group" aria-label="What to see">
+    <button type="button" data-look="building" aria-pressed="false">Buildings</button>
+    <button type="button" data-look="room" aria-pressed="false">Rooms</button>
+    <button type="button" data-look="play">Play</button>
+  </div>
   <div id="update" role="status" hidden><span id="update-text"></span> <button type="button" id="restart">Restart now</button></div>
   <fieldset id="tabs">
     <legend class="hidden">What to look at</legend>
     <label><input type="radio" name="tab" value="pc" checked><span>My PC</span></label>
     <label><input type="radio" name="tab" value="building"><span>Building</span></label>
-    <label><input type="radio" name="tab" value="rooms"><span>Rooms</span></label>
+    <label><input type="radio" name="tab" value="rooms"><span>Inside</span></label>
     <label><input type="radio" name="tab" value="trips"><span>Trips</span></label>
     <label><input type="radio" name="tab" value="rare"><span>Rare</span></label>
     <label><input type="radio" name="tab" value="street"><span>Street</span></label>
@@ -52,11 +69,6 @@
     <legend>Try an event</legend>
     <label><input type="radio" name="event" value="" checked><span>None</span></label>
   </fieldset>
-  <fieldset id="looks">
-    <legend>Look of the app</legend>
-    <label><input type="radio" name="look" value="building" checked><span>Building</span></label>
-    <label><input type="radio" name="look" value="room"><span>Room</span></label>
-  </fieldset>
   <label id="weeks-row" hidden>Weeks from now <input type="range" id="weeks" min="0" max="52" value="12"> <output id="weeks-out">12</output></label>
   <label id="size-row">Size on desktop <input type="range" id="size" min="0.5" max="4" step="0.25" value="2"> <output id="size-out">100%</output></label>
   <label id="music-row"><input type="checkbox" id="music"> Play music when gaming</label>
@@ -74,7 +86,7 @@
   </section>
 
   <section id="rooms" hidden>
-    <h1 id="rooms-title">Rooms</h1>
+    <h1 id="rooms-title">Inside</h1>
     <p id="rooms-now" aria-live="polite"></p>
     <button type="button" class="plain" id="rooms-home" hidden>Back to your building</button>
     <div id="rooms-own">

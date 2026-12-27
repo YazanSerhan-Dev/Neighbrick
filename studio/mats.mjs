@@ -1,5 +1,5 @@
 // What everything is made of. `kind`: 1 floor boards, 2 wood, 3 cloth, 4 plaster, 5 skin, 6 hair, 7 glass, 8 leaf, 9 knitted
-export const TEX = ['tv', 'code', 'code2', 'poster', 'poster2', 'painting', 'laptop', 'rug', 'city', 'photo', 'record'];
+export const TEX = ['tv', 'code', 'code2', 'poster', 'poster2', 'painting', 'laptop', 'rug', 'city', 'photo', 'record', 'runner', 'sign'];
 const T = (n) => TEX.indexOf(n);
 const ALL = {
   fan: { c: '#ffffff', emi: [0.9, 2.2, 4.2] },
@@ -19,10 +19,14 @@ const ALL = {
   poster: { c: '#ffffff', tex: T('poster'), rough: 0.6 }, poster2: { c: '#ffffff', tex: T('poster2'), rough: 0.6 }, painting: { c: '#ffffff', tex: T('painting'), rough: 0.7 }, photo: { c: '#ffffff', tex: T('photo'), rough: 0.6 }, record: { c: '#ffffff', tex: T('record'), rough: 0.25 },
   rug: { c: '#ffffff', tex: T('rug'), rough: 1, kind: 9, sheen: 0.3 },
   starlight: { c: '#ffffff', emi: [7, 8.5, 13] }, ember: { c: '#ffffff', emi: [9, 3.2, 0.6] }, marquee: { c: '#ffffff', emi: [5, 1.6, 2.6] },
+  // Only in the game
+  sign: { tex: T('sign'), emi: [2.1, 2.1, 2.1] }, mirror: { c: '#cfd9de', rough: 0.06, metal: 1 }, arcade: { c: '#10131c', emi: [1.7, 1.7, 1.7] }, passage: { c: '#dccdb0', rough: 0.95, kind: 4 }, runner: { c: '#ffffff', tex: T('runner'), rough: 1, kind: 9, sheen: 0.3 },
 };
 const NAMES = Object.keys(ALL);
 export const MAT = (name) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error('no material ' + name); return i; };
 const lin = (c) => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
+/** The same for the game, as plain numbers. */
+export const plainMats = () => NAMES.map((name) => { const m = ALL[name]; return { name, c: lin(m.c ?? '#ffffff').map((v) => +v.toFixed(4)), rough: m.rough ?? 1, metal: m.metal ?? 0, kind: m.kind ?? 0, sheen: m.sheen ?? 0, emi: m.emi ?? null, tex: m.tex === undefined ? null : TEX[m.tex] }; });
 /** 12 numbers each: colour, rough, light, metal, texture, kind, sheen, flags. */
 export function packMats({ corner, dark = false } = {}) {
   const MATS = { ...ALL, corner: { ...ALL.corner, c: corner ?? ALL.corner.c } }; if (dark) for (const n of ['globe', 'bulb', 'shade', 'led', 'fan']) MATS[n] = { c: { globe: '#efe6d8', bulb: '#8d7f6a', shade: '#d8c09a', led: '#1c2a2c', fan: '#23262e' }[n], rough: 0.6 };

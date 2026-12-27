@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src blob:">
+<title>Neighbrick</title>
+<link rel="stylesheet" href="play.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The house, seen through your own eyes"></canvas>
+<div id="names" aria-hidden="true"></div>
+<div id="cross" aria-hidden="true"></div>
+<div id="stars" aria-hidden="true"></div>
+<p id="prompt" role="status" hidden><kbd>E</kbd> <span></span></p>
+<ul id="toasts" role="status" aria-live="polite"></ul>
+<div id="left">
+  <ol id="log" aria-label="Chat"></ol>
+  <form id="say" autocomplete="off" hidden><input id="words" type="text" dir="auto" placeholder="Say something and press Enter" aria-label="Say something"></form>
+</div>
+<p id="mic" role="status" hidden></p>
+<p id="keys" hidden></p>
+<div id="wheel" hidden><canvas width="440" height="440"></canvas></div>
+<section id="tab" aria-label="Who is here" hidden><h2></h2><ol></ol><p></p></section>
+
+<section id="closet" aria-label="Your clothes" hidden>
+  <header><h2>Your clothes</h2><nav></nav></header>
+  <div id="choices"></div>
+  <footer><button type="button" id="surprise">Surprise me</button><button type="button" id="undo">Undo all</button><button type="button" id="dressed" class="main">Done</button></footer>
+</section>
+
+<section id="pause" class="sheet" aria-label="Menu">
+  <div class="card">
+    <h1 id="title">Neighbrick</h1>
+    <p id="state">Opening the house…</p>
+    <div class="row"><button type="button" id="go" class="main" disabled>Play</button><button type="button" id="clothes" disabled>Change clothes</button><button type="button" id="leave">Leave the house</button></div>
+    <div class="cols">
+      <div>
+        <h3>Your room’s door</h3>
+        <div class="pick" id="door" role="radiogroup" aria-label="Your room’s door"><button type="button" role="radio" data-n="1">Open</button><button type="button" role="radio" data-n="0">Knock first</button><button type="button" role="radio" data-n="2">Closed</button></div>
+        <h3>Friends</h3>
+        <label><input type="checkbox" id="together"> <span>Play together with friends</span></label>
+        <p class="small">Your PCs connect straight to each other, so friends on your street can see your internet address, and you can see theirs.</p>
+        <h3>Picture and sound</h3>
+        <label class="slide"><span>Mouse</span><input type="range" id="mouse" min="0.3" max="2.5" step="0.1"></label>
+        <label class="slide"><span>How wide you see</span><input type="range" id="fov" min="55" max="95" step="1"></label>
+        <div class="pick" id="sharp" role="radiogroup" aria-label="Picture"><button type="button" role="radio" data-v="auto">Automatic</button><button type="button" role="radio" data-v="best">Best</button><button type="button" role="radio" data-v="fast">Fast</button></div>
+        <label><input type="checkbox" id="sound"> <span>Sounds</span></label>
+      </div>
+      <dl id="help"></dl>
+    </div>
+  </div>
+</section>
+
+<section id="ask" class="sheet" aria-label="Play together?" hidden>
+  <div class="card narrow">
+    <h1>Play together?</h1>
+    <p>To play with friends, your PC connects straight to theirs. That means friends on your street can see your internet address, and you can see theirs. Nobody else can, and there is no server in between.</p>
+    <p>They also see what you wear, and they hear you, but only while your microphone is on. It starts turned off.</p>
+    <p class="small">If you say no, nothing is shared and you can look around alone. You can change this later in the menu.</p>
+    <div class="row"><button type="button" id="yes" class="main">Play together</button><button type="button" id="no">Look around alone</button></div>
+  </div>
+</section>
+<p id="problem" class="sheet" role="alert" hidden></p>
+<script type="module" src="play.js"></script>
+</body>
+</html>

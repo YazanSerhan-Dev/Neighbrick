@@ -19,8 +19,9 @@ const ID = xf();
 /** A frame whose y axis points along d. */
 export const along = (d) => { const y = norm(d), h = Math.abs(y[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], x = norm(cross(h, y)); return [x, y, cross(x, y)]; };
 
-export const hex = (c) => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
-const packColor = (c) => { const [r, g, b] = c.map((v) => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)); return (r | g << 8 | b << 16 | 255 << 24) >>> 0; };
+/** A number is a colour that is packed already. */
+export const hex = (c) => (typeof c === 'number') ? c : [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
+const packColor = (c) => { if (typeof c === 'number') return c; const [r, g, b] = c.map((v) => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)); return (r | g << 8 | b << 16 | 255 << 24) >>> 0; };
 const packUV = ([u, v]) => (Math.round(Math.max(0, Math.min(1, u)) * 65535) | Math.round(Math.max(0, Math.min(1, v)) * 65535) << 16) >>> 0;
 const WHITE = packColor([1, 1, 1]);
 
@@ -88,11 +89,11 @@ export class Geo {
     this.grid(P, N, segs, list.length, id, Array(P.length).fill(c), true);
   }
   /** Cloth, leaves: f(u, v) gives a point. */
-  sheet(f, nu, nv, mat, { color, colorAt, uv = false, X = ID } = {}) {
+  sheet(f, nu, nv, mat, { color, colorAt, uv = false, uvAt, X = ID } = {}) {
     const id = this.id(mat), P = [], N = [], C = [], e = 1e-3, c = color ? packColor(hex(color)) : WHITE;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
       const u = i / (nu - 1), v = j / (nv - 1), du = sub(f(Math.min(1, u + e), v), f(Math.max(0, u - e), v)), dv = sub(f(u, Math.min(1, v + e)), f(u, Math.max(0, v - e)));
-      P.push(on(X, f(u, v))); N.push(rot(X.R, norm(cross(du, dv)))); C.push(uv ? packUV([u, v]) : colorAt ? packColor(hex(colorAt(u, v))) : c);
+      P.push(on(X, f(u, v))); N.push(rot(X.R, norm(cross(du, dv)))); C.push(uvAt ? packUV(uvAt(u, v)) : uv ? packUV([u, v]) : colorAt ? packColor(hex(colorAt(u, v))) : c);
     }
     this.grid(P, N, nu, nv, id, C);
   }

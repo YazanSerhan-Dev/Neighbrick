@@ -244,4 +244,5 @@ export function eventNews({ kind, level, part, disk, free, percent }) {
   if (kind === 'offline') return 'No internet, so the road is closed';
   return '';
 }
+export const playNews = ({ name }) => `${name || 'A neighbour'} is in the house. Press Play to join!`;
 export const deliveredNews = (bytes) => `Delivery done: ${sizeOf(bytes)} came in`;

@@ -3,8 +3,9 @@ const BASS = [45, 45, 57, 45, 41, 41, 53, 41, 48, 48, 60, 48, 43, 43, 55, 43];
 const LEAD = [69, 72, 76, 72, 69, 72, 77, 72, 67, 72, 76, 79, 67, 71, 74, 71];
 const STEP = 60 / 112 / 2;
 
-export function createMusic() {
-  let audio = null, volume = null, timer = null, nextAt = 0, step = 0;
+/** The game gives it a sound card and a place of its own, everybody else gets the speakers. */
+export function createMusic({ audio = null, out = null } = {}) {
+  let volume = null, timer = null, nextAt = 0, step = 0;
 
   function note(midi, at, length, type, loudness) {
     const osc = audio.createOscillator(), gain = audio.createGain();
@@ -40,7 +41,7 @@ export function createMusic() {
       if (on) {
         volume = audio.createGain();
         volume.gain.value = 0.18;
-        volume.connect(audio.destination);
+        volume.connect(out ?? audio.destination);
         nextAt = 0;
         schedule();
         timer = setInterval(schedule, 400);

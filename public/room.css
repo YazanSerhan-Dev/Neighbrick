@@ -33,6 +33,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sign button { padding: 5px 10px 6px; border: 0; border-radius: 3px; font: inherit; color: var(--lamp); background: #2a1c08; cursor: pointer; }
 .sign .plain { color: inherit; background: none; box-shadow: inset 0 0 0 1px rgb(42 28 8 / .5); }
 .sign button:hover { filter: brightness(1.15); }
+#views { position: fixed; top: 10px; left: 10px; display: flex; border-radius: 6px; overflow: hidden; background: rgb(24 16 28 / .78); -webkit-app-region: no-drag; }
+#views button { height: 32px; padding: 0 12px 1px; border: 0; font: inherit; font-weight: 600; color: var(--ink); background: none; cursor: pointer; }
+#views button:hover { background: #4a3850; }
+#views button[aria-pressed=true] { color: #2a1c08; background: var(--lamp); cursor: default; }
+#views button:focus-visible { outline-offset: -3px; }
 #tools { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; opacity: 0; transition: opacity .15s; -webkit-app-region: no-drag; }
 body:hover #tools, #tools:focus-within { opacity: 1; }
 #tools button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; font: 15px/1 "Segoe UI", sans-serif; color: var(--ink); background: rgb(24 16 28 / .78); cursor: pointer; }
@@ -41,7 +46,7 @@ body:hover #tools, #tools:focus-within { opacity: 1; }
 button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #problem { position: fixed; left: 10px; bottom: 10px; margin: 0; padding: 8px 12px; border-radius: 4px; background: rgb(24 16 28 / .9); max-width: 60ch; }
 /* In a small window there is only room for the names */
-@media (max-width: 640px) { .tag { left: 3px; bottom: 3px; padding: 1px 5px 2px; font-size: 10px; } .corner:not(:hover) .tag span { display: none; } .free .tag { padding: 3px 6px 4px; } .head { padding: 1px 5px 2px; } }
+@media (max-width: 640px) { .tag { left: 3px; bottom: 3px; padding: 1px 5px 2px; font-size: 10px; } .corner:not(:hover) .tag span { display: none; } .free .tag { padding: 3px 6px 4px; } .head { padding: 1px 5px 2px; } #views { top: 6px; left: 6px; } #views button { height: 24px; padding: 0 8px 1px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { #tools { transition: none; } }
 /* What people say */
 .bubble { position: absolute; left: 0; top: 0; width: max-content; padding: 7px 11px 8px; border-radius: 12px; background: var(--ink); color: #2a1b2c; font-size: clamp(12px, 1.25vw, 15px); line-height: 1.25; filter: drop-shadow(0 2px 3px rgb(20 10 24 / .4)); cursor: pointer; -webkit-app-region: no-drag; animation: said .16s ease-out; }

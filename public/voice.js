@@ -19,8 +19,10 @@ const HEAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: 
 /**
  * `send(calls)` hands calls to the street and says whether they went out. `changed()` is called when
  * something about the voices is different. Of two people, the one with the smaller number calls.
+ * The game has `lines` of its own next to the voice, for example { moves: { id: 1, ordered: false } }. Both sides
+ * have to know them. `opened(friend, line)` and `heard(friend, line, text)` say what happens there.
  */
-export function createVoice({ send, changed, media, Connection = globalThis.RTCPeerConnection, Sound = globalThis.AudioContext, Speaker = globalThis.Audio, Stream = globalThis.MediaStream, stun = STUN, times }) {
+export function createVoice({ send, changed, media, Connection = globalThis.RTCPeerConnection, Sound = globalThis.AudioContext, Speaker = globalThis.Audio, Stream = globalThis.MediaStream, stun = STUN, times, lines = {}, opened, heard }) {
   const t = { ...TIMES, ...times };
   const peers = new Map(); // id -> what we know about the line to that friend
   let me = null, certificate = null, sound = null;
@@ -36,16 +38,16 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     const source = sound.createMediaStreamSource(stream), meter = sound.createAnalyser(), wave = new Float32Array(1024);
     meter.fftSize = 1024;
     source.connect(meter);
-    let pan = null, speaker = null;
+    let pan = null, volume = null, speaker = null;
     if (aloud) {
-      pan = sound.createStereoPanner(); meter.connect(pan).connect(sound.destination);
+      pan = sound.createStereoPanner(); volume = sound.createGain(); meter.connect(pan).connect(volume).connect(sound.destination);
       speaker = new Speaker(); speaker.muted = true; speaker.srcObject = stream; // Chromium brings no sound unless something plays it
     }
     let loudAt = -Infinity;
     return {
       loud(now) { meter.getFloatTimeDomainData(wave); let sum = 0; for (const v of wave) sum += v * v; if (Math.sqrt(sum / wave.length) > LOUD) loudAt = now; return now - loudAt < PAUSE; },
-      from(side) { pan?.pan.setTargetAtTime(side, sound.currentTime, 0.2); },
-      stop() { source.disconnect(); meter.disconnect(); pan?.disconnect(); if (speaker) speaker.srcObject = null; },
+      from(side, loud) { pan?.pan.setTargetAtTime(side, sound.currentTime, 0.2); volume?.gain.setTargetAtTime(loud, sound.currentTime, 0.2); },
+      stop() { source.disconnect(); meter.disconnect(); pan?.disconnect(); volume?.disconnect(); if (speaker) speaker.srcObject = null; },
     };
   }
 
@@ -57,7 +59,7 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     clearTimeout(peer.timer);
     const { pc } = peer;
     peer.voice?.stop();
-    Object.assign(peer, { pc: null, channel: null, sender: null, voice: null, on: false, mic: false, call: null });
+    Object.assign(peer, { pc: null, channel: null, more: null, sender: null, voice: null, on: false, mic: false, call: null });
     pc?.close();
   }
 
@@ -82,13 +84,19 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     channel.onopen = () => { if (here()) sayMic(peer); };
     channel.onmessage = ({ data }) => { if (here() && ['mic on', 'mic off'].includes(data)) { peer.mic = data === 'mic on'; changed(); } };
     channel.onclose = () => { if (here()) { peer.left = true; lost(peer); } }; // they hung up
+    peer.more = Object.fromEntries(Object.entries(lines).map(([name, how]) => {
+      const line = pc.createDataChannel(name, { negotiated: true, ...how });
+      line.onopen = () => { if (here()) opened?.(peer.id, name); };
+      line.onmessage = ({ data }) => { if (here() && typeof data === 'string') heard?.(peer.id, name, data); };
+      return [name, line];
+    }));
     pc.onconnectionstatechange = () => {
       if (!here()) return;
       if (pc.connectionState === 'failed') lost(peer, 0);
       if (pc.connectionState !== 'connected' || peer.on) return;
       clearTimeout(peer.timer);
       peer.on = true; peer.failed = false; peer.since = performance.now();
-      peer.voice = connectSound(new Stream([peer.receiver.track]), true); peer.voice.from(peer.side);
+      peer.voice = connectSound(new Stream([peer.receiver.track]), true); peer.voice.from(peer.side, peer.loud);
       changed();
     };
     peer.timer = setTimeout(() => { if (here()) lost(peer, 0); }, t.patience + t.gather);
@@ -167,7 +175,7 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
       for (const [other, peer] of peers) if (!friends.includes(other)) { peers.delete(other); post.delete(other); cut(peer); changed(); }
       for (const other of friends) {
         if (peers.has(other) || other === me) continue;
-        const peer = { id: other, tries: 0, side: 0, on: false, mic: false, failed: false };
+        const peer = { id: other, tries: 0, side: 0, loud: 1, on: false, mic: false, failed: false };
         peers.set(other, peer);
         const before = early.get(other); early.delete(other);
         if (me < other) call(peer);
@@ -204,8 +212,12 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     },
     get micOn() { return track !== null; },
     get there() { return me !== null; },
-    /** From where a friend's voice comes: -1 is left, 1 is right. */
-    from(id, side) { const peer = peers.get(id); if (peer && Math.abs(peer.side - side) > 0.02) { peer.side = side; peer.voice?.from(side); } },
+    /** From where a friend's voice comes: -1 is left, 1 is right. And how loud it is, from 0 to 1. */
+    from(id, side, loud = 1) { const peer = peers.get(id); if (peer && Math.abs(peer.side - side) + Math.abs(peer.loud - loud) > 0.02) { Object.assign(peer, { side, loud }); peer.voice?.from(side, loud); } },
+    /** Says something on one of the game's lines, to one friend or to everybody. Whatever doesn't get through is lost. */
+    tell(line, text, id = null) {
+      for (const peer of id === null ? peers.values() : [peers.get(id)]) { const to = peer?.more?.[line]; if (to?.readyState === 'open' && to.bufferedAmount < 60_000) try { to.send(text); } catch { /* it closed just now */ } }
+    },
     /** How it is with a friend: 'on', 'calling', 'failed' or 'left', or null when they can't hear you, and whether their microphone is on. */
     with(id) { const peer = peers.get(id); return { line: !peer ? null : peer.on ? 'on' : peer.failed ? 'failed' : peer.left ? 'left' : 'calling', mic: peer?.mic === true }; },
     /** Who is saying something right now. Null stands for you. */

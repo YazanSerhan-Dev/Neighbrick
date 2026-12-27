@@ -156,7 +156,7 @@ const roomNames = ({ rooms, finds }) => [...ROOMS.filter((room) => rooms[room]).
 const openRooms = (seen) => { const names = roomNames(seen); return names.length ? [`${names.length === 1 ? 'an open room' : 'open rooms'}: ${names.join(', ')}`] : []; };
 
 const ahead = () => (inside === null ? Number(document.querySelector('input[name=ahead]:checked').value) : 0);
-/** "Look ahead" in the Rooms tab: a full house, where everyone moves to another room now and then. */
+/** "Look ahead" in the Inside tab: a full house, where everyone moves to another room now and then. */
 function later() {
   const weeks = ahead();
   if (!weeks) return {};
@@ -170,7 +170,7 @@ const roomRows = Object.fromEntries(ROOMS.map((room) => {
   return [room, { text, box }];
 }));
 
-/** The "Rooms" tab: your own rooms, or the ones a neighbour opened to visitors. */
+/** The "Inside" tab: your own rooms, or the ones a neighbour opened to visitors. */
 function showRooms({ rooms: hours, open }, now, example) {
   const them = inside ? street.neighbours.find((n) => n.id === inside) : null, levels = roomsGrown(hours);
   $('rooms-own').hidden = $('rooms-home').hidden = false;
@@ -181,7 +181,7 @@ function showRooms({ rooms: hours, open }, now, example) {
     setText('rooms-now', names.length ? `Open to visitors: ${names.join(', ')}.` : `${who} hasn’t opened any rooms to visitors yet, so you can only look around the lobby.`);
     return;
   }
-  setText('rooms-title', 'Rooms');
+  setText('rooms-title', 'Inside');
   const band = now.music && levels.band ? ' The band is playing.' : '';
   setText('rooms-now', ahead() ? 'This is how it could look, if you used a bit of everything.'
     : example ? 'Example, not your PC right now. You chose it under My PC.'
@@ -497,8 +497,12 @@ $('hide-away').addEventListener('change', () => window.pc.changeStreet({ hideAwa
 
 $('share-desk').addEventListener('change', () => window.pc.shareDesk($('share-desk').checked));
 $('use-voice').addEventListener('change', () => window.pc.useVoice($('use-voice').checked));
-window.pc.onLook((look) => { document.querySelector(`input[name=look][value=${look}]`).checked = true; });
-$('looks').addEventListener('change', () => window.pc.setLook(document.querySelector('input[name=look]:checked').value));
+// What to see: the building on the desktop, the window with the rooms, or the game
+window.pc.onLook(({ look, visible, chosen }) => {
+  for (const button of $('views').children) if (button.dataset.look !== 'play') button.setAttribute('aria-pressed', String(visible && button.dataset.look === look));
+  if ($('choose').hidden !== chosen) { $('choose').hidden = chosen; $('panel').inert = !chosen; if (!chosen) $('cards').firstElementChild.focus(); }
+});
+for (const button of document.querySelectorAll('[data-look]')) button.addEventListener('click', () => (button.dataset.look === 'play' ? window.pc.play() : window.pc.setLook(button.dataset.look)));
 
 // Leaving can't be undone without the invite, so it takes two clicks
 let leaving = null;

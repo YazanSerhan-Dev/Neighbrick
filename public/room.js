@@ -387,6 +387,7 @@ if (!layer) { troubles = 99; trouble(); }
 $('hang').addEventListener('click', () => window.pc.hangOut(!data.me.hang));
 $('menu').addEventListener('click', () => window.pc.openMenu());
 $('close').addEventListener('click', () => window.pc.closeRoom());
+for (const button of document.querySelectorAll('[data-look]')) button.addEventListener('click', () => (button.dataset.look === 'play' ? window.pc.play() : window.pc.setLook(button.dataset.look)));
 $('restart').addEventListener('click', () => { $('update').querySelector('span').textContent = 'Restarting…'; window.pc.updateNow(); });
 $('later').addEventListener('click', () => { $('update').hidden = true; window.pc.updateLater(); });
 $('share-yes').addEventListener('click', () => { $('share').hidden = true; window.pc.shareDesk(true); });

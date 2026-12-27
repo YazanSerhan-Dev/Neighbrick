@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, keysFor, MAX_NEIGHBOURS, seal, toInvite, unseal } from '../lib/street.js';
+import { STARTERS } from '../lib/outfit.js';
 import { startFakeRelay } from './fake-relay.js';
 
 const FAST = { tick: 10, settle: 30, between: 30, heartbeat: 100_000, refill: 5, retry: 50, limited: 100, reconnect: 5 };
@@ -45,19 +46,20 @@ test('messages can only be read with the invite, and changed ones are refused', 
 test('two friends see each other, and only mood, floors, parts, colour, name, open rooms, finds, rare things and what the room needs are sent', async (t) => {
   const { relay, secret, join } = await onStreet(t);
   const a = join(), b = join();
-  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4, rooms: { library: 2, app: 'secret' }, room: 'library', music: true, finds: '300000', rare: '04020', trips: { trip: { to: 'sea' } }, person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true, name: 'secret' }, shows: '62', away: 1, hang: true, voice: true });
+  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4, rooms: { library: 2, app: 'secret' }, room: 'library', music: true, finds: '300000', rare: '04020', trips: { trip: { to: 'sea' } }, person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true, name: 'secret' }, shows: '62', away: 1, hang: true, voice: true, fit: STARTERS[3], door: 2, play: true, best: [9, 9, 9] });
   b.show({ mood: 'calm', floors: 6, name: '', hang: 'yes', voice: true });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', rare: '04020', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, shows: '62', away: false, hang: true, voice: true, talks: true });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', rare: '04020', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, shows: '62', away: false, hang: true, voice: true, fit: STARTERS[3], door: 2, play: true, talks: true });
   assert.equal(ada.id, a.me);
   assert.equal(a.neighbours()[0].color, null);
   assert.deepEqual([a.neighbours()[0].hang, a.neighbours()[0].voice], [false, false]); // nobody can be heard from the desk
   // Somebody who doesn't share their desk, or has an older version
   assert.deepEqual([a.neighbours()[0].person, a.neighbours()[0].doing, a.neighbours()[0].desk, a.neighbours()[0].shows], [null, null, null, '']);
+  assert.deepEqual([a.neighbours()[0].fit, a.neighbours()[0].door, a.neighbours()[0].play], [null, 0, false]);
   for (const { topic, body } of relay.log) {
     const message = unseal(keysFor(secret), body);
-    assert.deepEqual(Object.keys(message).sort(), ['at', 'away', 'color', 'desk', 'doing', 'finds', 'floors', 'hang', 'id', 'mood', 'name', 'parts', 'person', 'rare', 'rooms', 'shows', 'talks', 'v', 'voice']);
+    assert.deepEqual(Object.keys(message).sort(), ['at', 'away', 'color', 'desk', 'doing', 'door', 'finds', 'fit', 'floors', 'hang', 'id', 'mood', 'name', 'parts', 'person', 'play', 'rare', 'rooms', 'shows', 'talks', 'v', 'voice']);
     assert.deepEqual(Object.keys(message.parts).sort(), ['arcade', 'cafe', 'garden', 'workshop']);
     assert.deepEqual(Object.keys(message.rooms).sort(), ['arcade', 'art', 'band', 'cinema', 'lab', 'library', 'office', 'radio']);
     assert.doesNotMatch(topic + body, /busy|Ada|secret/);
@@ -284,6 +286,6 @@ test('switching between apps all day leaves messages for a new mood, and the big
   assert.ok(chores > 5 && chores <= 11, `sent ${chores}`);
   a.show({ ...look, mood: 'gaming', doing: ROOMS[1] });
   await until(() => count() === chores + 1, 'the new mood');
-  const keys = keysFor(secret), longest = { v: 1, id: 'ab'.repeat(8), at: Date.now(), name: '\u{1F3E0}'.repeat(20), mood: 'gaming', floors: 999, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms: Object.fromEntries(['library', 'radio', 'arcade', 'band', 'office', 'lab', 'cinema', 'art'].map((r) => [r, 3])), finds: '777777', person: 6, doing: 'library', desk: { screens: Array(6).fill([200, 200, 60, 60]), laptop: false, tower: false }, shows: '888888', away: false, hang: false, talks: true };
+  const keys = keysFor(secret), longest = { v: 1, id: 'ab'.repeat(8), at: Date.now(), name: '\u{1F3E0}'.repeat(20), mood: 'gaming', floors: 999, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms: Object.fromEntries(['library', 'radio', 'arcade', 'band', 'office', 'lab', 'cinema', 'art'].map((r) => [r, 3])), finds: '777777', rare: '77777', person: 6, doing: 'library', desk: { screens: Array(6).fill([200, 200, 60, 60]), laptop: false, tower: false }, shows: '888888', away: false, hang: false, voice: false, fit: STARTERS[3], door: 2, play: false, talks: true };
   assert.equal(seal(keys, longest).length, seal(keys, {}).length);
 });
