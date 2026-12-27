@@ -1,11 +1,11 @@
 import { createScene } from './building.js';
 import { hangLabel } from './label.js';
 import { createMusic } from './music.js';
-import { floorsFor, publicView } from '../lib/mood.js';
-import { describe } from './words.js';
+import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
+import { publicView } from '../lib/mood.js';
+import { describe, PART_NAMES, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
-const DAY = 86_400;
 
 const EXAMPLES = {
   calm: { cpu: 8, memory: 45, networkBytesPerSecond: 40_000 },
@@ -15,9 +15,9 @@ const EXAMPLES = {
 };
 const WORDS = {
   calm: ['Calm', 'Your PC has little to do, so it’s a quiet day in the building.'],
-  busy: ['Working hard', 'Your processor is busy, so the lights blaze and the chimney smokes.'],
-  gaming: ['Game on', 'A game is using your graphics card, so the arcade sign is lit.'],
-  asleep: ['Asleep', 'Nobody has touched this PC for ten minutes, so the blinds are down.'],
+  busy: ['Working hard', 'Your processor is busy, so the lights blaze and the residents hurry.'],
+  gaming: ['Game on', 'A game is using your graphics card, so the neon is on and the residents dance.'],
+  asleep: ['Asleep', 'Nobody has touched this PC for ten minutes, so the blinds are down and the cat is on watch.'],
 };
 
 const scene = createScene($('scene'), {
@@ -33,7 +33,7 @@ const scene = createScene($('scene'), {
 const music = createMusic();
 
 let live = null;
-let street = { active: false, neighbours: [], seen: null };
+let street = { active: false, neighbours: [], visits: [], seen: null };
 
 function speed(bytes) {
   if (bytes == null) return 'unknown';
@@ -42,10 +42,17 @@ function speed(bytes) {
   return `${(bytes / 1e6).toFixed(1)} MB/s`;
 }
 
-function duration(seconds) {
-  const [n, unit] = seconds >= DAY ? [seconds / DAY, 'day'] : seconds >= 3600 ? [seconds / 3600, 'hour'] : [seconds / 60, 'minute'];
-  const whole = Math.floor(n);
-  return `${whole} ${unit}${whole === 1 ? '' : 's'}`;
+function duration(hours, round = Math.floor) {
+  const [n, unit] = hours >= 1 ? [round(hours), 'hour'] : [round(hours * 60), 'minute'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+/** The example chosen under "Show", or null when it is live. */
+function example() {
+  const choice = document.querySelector('input[name=show]:checked').value;
+  if (choice === 'live') return null;
+  const hours = exampleHours($('weeks').valueAsNumber);
+  return { private: EXAMPLES[choice], life: { hours, hidden: [] }, public: publicView({ mood: choice, ...grown(hours) }) };
 }
 
 function setText(id, text) {
@@ -53,49 +60,75 @@ function setText(id, text) {
 }
 
 function show() {
-  const choice = document.querySelector('input[name=show]:checked').value;
-  const isLive = choice === 'live';
-  $('days-row').hidden = isLive;
-  setText('days-out', $('days').value);
-
-  const example = { ...EXAMPLES[choice], uptimeSeconds: $('days').value * DAY };
-  const data = isLive ? live : { private: example, public: publicView({ mood: choice, floors: floorsFor(example.uptimeSeconds) }) };
+  const shown = example(), isLive = shown === null;
+  $('weeks-row').hidden = isLive;
+  setText('weeks-out', $('weeks').value);
+  if (live) showBuilding(live.life);
+  const data = shown ?? live;
   if (!data) return;
 
-  const { cpu, memory, networkBytesPerSecond, uptimeSeconds } = data.private;
-  const { mood, floors } = data.public;
+  const { cpu, memory, networkBytesPerSecond } = data.private;
+  const { mood, floors, parts } = data.public;
   setText('mood', WORDS[mood][0]);
   setText('why', isLive ? WORDS[mood][1] : `Example, not your PC right now. ${WORDS[mood][1]}`);
   setText('cpu', `${cpu}%`);
   setText('memory', `${memory}%`);
   setText('network', speed(networkBytesPerSecond));
-  setText('uptime', duration(uptimeSeconds));
+  setText('together-for', duration(data.life.hours.here));
   setText('smoke', cpu < 4 ? 'no smoke' : cpu < 50 ? 'light smoke' : 'thick smoke');
   setText('windows', mood === 'asleep' ? 'blinds down' : 'lit windows');
   setText('cars', networkBytesPerSecond > 3000 ? 'cars' : 'empty street');
   setText('floors', `${floors} floors`);
-  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, name: '' };
+  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '' };
+  const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${seen.mood}, ${seen.floors} floors”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built].join(', ')}”`);
   setText('shared-after', !street.active ? 'Nothing leaves this PC.' : isLive ? '' : 'Examples are never sent.');
-  scene.set({ mood, floors, cpu, memory, network: networkBytesPerSecond ?? 0, neighbours: street.neighbours });
+  scene.set({ mood, floors, parts, cpu, memory, network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits });
   music.play($('music').checked && mood === 'gaming');
 }
 
 /** The building on the desktop acts out the same example. */
 function choose() {
-  const choice = document.querySelector('input[name=show]:checked').value;
-  const uptimeSeconds = $('days').value * DAY;
-  window.pc.preview(choice === 'live' ? null : {
-    private: { ...EXAMPLES[choice], uptimeSeconds },
-    public: publicView({ mood: choice, floors: floorsFor(uptimeSeconds) }),
-  });
+  window.pc.preview(example());
   show();
+}
+
+const GROWS = { gaming: 'gaming', late: 'late nights', busy: 'hard work for the processor', calm: 'quiet time' };
+const NEXT = {
+  arcade: ['Opens', 'Gets a roof sign'], cafe: ['Opens', 'Gets a moon sign'],
+  workshop: ['Opens', 'Gets a second stack'], garden: ['Starts to grow', 'Comes into full bloom'],
+};
+
+const partRows = Object.fromEntries(Object.keys(PARTS).map((name) => {
+  const row = document.createElement('li'), label = document.createElement('strong'), text = document.createElement('span'), box = document.createElement('input');
+  label.textContent = PART_NAMES[name];
+  box.type = 'checkbox';
+  box.setAttribute('aria-label', `Show the ${PART_NAMES[name].toLowerCase()}`);
+  box.addEventListener('change', () => window.pc.showPart(name, box.checked));
+  row.append(label, text, box);
+  $('parts').append(row);
+  return [name, { text, box }];
+}));
+
+/** The "My building" tab: what has grown, and what comes next. */
+function showBuilding({ hours, since, hidden }) {
+  const { floors, parts } = grown(hours), wait = untilNextFloor(hours);
+  setText('tall', `${floors} floors`);
+  setText('next-floor', wait === null ? 'As tall as it gets.' : `Next floor in about ${duration(wait, Math.ceil)} at the PC.`);
+  setText('since', `Here since ${new Date(`${since}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.`);
+  for (const [name, { from, at }] of Object.entries(PARTS)) {
+    const level = parts[name], { text, box } = partRows[name];
+    const next = level < at.length ? `${NEXT[name][level]} after ${at[level]} hours of ${GROWS[from]}. ${duration(hours[from])} so far.` : `Finished, after ${duration(hours[from])} of ${GROWS[from]}.`;
+    if (text.textContent !== next) text.textContent = next;
+    box.hidden = level === 0;
+    box.checked = !hidden.includes(name);
+  }
 }
 
 window.pc.onLive((data) => { live = data; show(); });
 $('moods').addEventListener('change', choose);
-$('days').addEventListener('input', choose);
+$('weeks').addEventListener('input', choose);
 function showSize(size) {
   $('size').value = size;
   setText('size-out', `${Math.round(size * 50)}%`);
@@ -110,8 +143,7 @@ $('scene').addEventListener('pointerleave', () => label(null));
 
 $('tabs').addEventListener('change', () => {
   const tab = document.querySelector('input[name=tab]:checked').value;
-  $('pc').hidden = tab !== 'pc';
-  $('street').hidden = tab !== 'street';
+  for (const name of ['pc', 'building', 'street']) $(name).hidden = tab !== name;
 });
 
 function streetStatus({ status, full, neighbours }) {
@@ -128,6 +160,50 @@ function fill(id, value) {
   if (document.activeElement !== $(id) && $(id).value !== value) $(id).value = value;
 }
 
+let noteTimer = null;
+async function visit(id, what) {
+  const result = await window.pc.visit(id, what);
+  setText('visit-note', { sent: what === 'knock' ? 'Someone from your building is on the way over.' : 'It’s on its way to their door.', wait: 'Wait a moment before the next one.' }[result] ?? 'That didn’t reach the street. Try again later.');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => setText('visit-note', ''), 5000);
+}
+
+function neighbourRow(neighbour) {
+  const { who, what } = describe(neighbour);
+  const row = document.createElement('li'), strong = document.createElement('strong'), span = document.createElement('span'), buttons = document.createElement('div');
+  strong.textContent = who;
+  span.textContent = what;
+  buttons.className = 'visits';
+  for (const [choice, words] of Object.entries(VISIT_CHOICES)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'plain';
+    button.textContent = words;
+    button.setAttribute('aria-label', choice === 'knock' ? `Knock on ${who}’s door` : `Leave ${words.toLowerCase()} for ${who}`);
+    button.addEventListener('click', () => visit(neighbour.id, choice));
+    buttons.append(button);
+  }
+  row.append(strong, ' ', span, buttons);
+  return row;
+}
+
+let listed = '';
+/** Rebuilds the lists only when something changed, so a button never vanishes under the pointer. */
+function showLists({ neighbours, visits }) {
+  const now = JSON.stringify([neighbours, visits]);
+  if (now === listed) return;
+  listed = now;
+  $('neighbour-list').replaceChildren(...neighbours.map(neighbourRow));
+  const nameOf = (id) => neighbours.find((n) => n.id === id)?.name || 'a neighbour';
+  const lately = visits.slice(-5).reverse().map((v) => {
+    const row = document.createElement('li'), line = visitLine(v, nameOf);
+    row.textContent = line[0].toUpperCase() + line.slice(1);
+    return row;
+  });
+  $('lately').hidden = lately.length === 0;
+  $('visit-list').replaceChildren(...lately);
+}
+
 window.pc.onStreet((next) => {
   street = next;
   $('alone').hidden = street.active;
@@ -138,15 +214,7 @@ window.pc.onStreet((next) => {
     fill('name', street.name);
     $('hide-away').checked = street.hideAway;
   }
-  const rows = street.neighbours.map((neighbour) => {
-    const { who, what } = describe(neighbour);
-    const row = document.createElement('li'), strong = document.createElement('strong'), span = document.createElement('span');
-    strong.textContent = who;
-    span.textContent = what;
-    row.append(strong, ' ', span);
-    return row;
-  });
-  $('neighbour-list').replaceChildren(...rows);
+  showLists(street);
   show();
 });
 

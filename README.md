@@ -1,12 +1,13 @@
 # Neighbrick
 
-A pixel-art building that stands on your desktop and lives the way your computer
-does.
+A pixel-art building that stands on your desktop, lives the way your computer does
+and grows with the time you spend together.
 
-Friends' buildings can stand next to yours, on a small street that you share.
+Friends' buildings can stand next to yours, on a small street that you share. You
+can knock on their doors and leave them gifts.
 The plan is to grow that into a city where every building is a real computer.
 
-![Seven pixel-art buildings on a street corner at dusk, some with bright windows, smoke or neon lights](docs/street.png)
+![Seven pixel-art buildings on a street corner at dusk. Some have neon signs, factory chimneys, a café or climbing plants, and people walk along the pavement](docs/street.png)
 
 ## Download
 
@@ -28,11 +29,36 @@ other app.
 Clicks on the empty space around it go to whatever is behind it. When a
 full-screen app opens on the same screen, the building steps aside.
 
+## It remembers
+
+The building starts with five floors and grows with the hours you spend at your PC.
+The first new floor takes about an hour and the last one about a year. It never
+shrinks, and restarting your PC changes nothing.
+
+What you do decides what else appears:
+
+| You | Your building gets | And later |
+| --- | --- | --- |
+| Play games | An arcade, after 3 hours | A roof sign, after 40 |
+| Stay up between midnight and five | A late-night café, after 3 hours | A moon sign, after 40 |
+| Give the processor hard work | A workshop, after 2 hours | A second stack, after 30 |
+| Take it easy | Climbing plants, after 10 hours | Full bloom, after 120 |
+
+Residents move in as it grows. They stroll when you take it easy, hurry when the PC
+works hard, dance when you play and go home when you leave. Then the cat takes over.
+
+**My building** shows what comes next. You can take any part down there, for
+yourself and your neighbours.
+
 ## Your street
 
 Click your building and open **My street**. Start a street and send the invite to
 a friend, or paste an invite you were given. There is room for you and six
 neighbours. Point at a building on your desktop to see whose it is.
+
+Click a neighbour's building to knock on the door or to leave flowers, a cake or a
+lantern. Someone from your building walks over, and gifts stay at the door for a
+day. If your friend's PC is off, the visit waits for them for up to 12 hours.
 
 When a friend closes the app or turns off their PC, their building goes dark. If
 you want someone off your street, leave it, start a new one and invite the
@@ -45,7 +71,7 @@ others again.
 | Processor | Smoke from the chimney |
 | Memory in use | How many windows are lit |
 | Network traffic | Cars on the street |
-| Time since the last restart | Number of floors |
+| Hours you have spent at it | Number of floors |
 | Local time | Daylight, sunset and night |
 
 It also has a mood:
@@ -59,18 +85,19 @@ It also has a mood:
 It is made for Windows. Gaming, sleep, cars and stepping aside don't work on other
 systems yet.
 
-Windows' "fast startup" keeps the uptime counting through a normal shutdown, so
-use Restart if you want to begin again with a small building.
-
 ## Privacy
 
 - Until you start or join a street, nothing leaves your computer. The app's windows
   can never use the internet. Only [`lib/street.js`](lib/street.js) can.
-- On a street, your neighbours see three things: your mood, your number of floors
-  and the name you typed, if any. What is sent is decided in `publicView` in
-  [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
+- On a street, your neighbours see your mood, your number of floors, the parts of
+  your building and the name you typed, if any. What is sent is decided in
+  `publicView` in [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
   [`desktop/main.js`](desktop/main.js). **Look calm when I'm away** hides that you
   are away, but a PC that is off still goes dark.
+- The floors and parts say something about you. Friends can work out roughly how many
+  hours you have spent at the PC, and that you play games or stay up late. The exact
+  hours are never sent, and you can take a part down in **My building**.
+- Knocks and gifts can be seen by everyone on the street.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
   can't read them, but it can see your internet address, and when messages are sent.
@@ -81,8 +108,9 @@ use Restart if you want to begin again with a small building.
   [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), checks how much graphics
   power the front app uses and whether it fills the screen, and passes on only
   numbers and true or false.
-- Saved on your PC: where the building stands, how you set it up and, encrypted by
-  Windows, your street.
+- Saved on your PC: where the building stands, how you set it up, a few totals of
+  hours ([`lib/life.js`](lib/life.js)) and, encrypted by Windows, your street. The
+  only date in there is the day your building started.
 
 To use your own [ntfy server](https://docs.ntfy.sh/install/), set `STREET_RELAY` to
 its `https://` address. Everyone on the street has to use the same one.

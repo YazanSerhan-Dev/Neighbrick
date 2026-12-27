@@ -9,8 +9,13 @@ export function hangLabel() {
     const text = describe(house);
     who.textContent = text.who;
     what.textContent = text.what;
-    const half = label.offsetWidth / 2;
-    label.style.left = `${Math.max(half, Math.min(window.innerWidth - half, house.x))}px`;
-    label.style.top = `${Math.max(label.offsetHeight, house.y)}px`;
+    hangAbove(label, house);
   };
+}
+
+/** Centres a sign above a building without letting it leave the window. */
+export function hangAbove(sign, { x, y }) {
+  const half = sign.offsetWidth / 2;
+  sign.style.left = `${Math.max(half, Math.min(window.innerWidth - half, x))}px`;
+  sign.style.top = `${Math.max(sign.offsetHeight, y)}px`;
 }

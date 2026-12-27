@@ -1,18 +1,24 @@
 import { createScene } from './building.js';
-import { hangLabel } from './label.js';
+import { hangAbove, hangLabel } from './label.js';
 
 const canvas = document.getElementById('scene');
 const scene = createScene(canvas, {
   backdrop: false,
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
 });
-window.pc.onShown((data) => scene.set({
-  ...data.public,
-  cpu: data.private.cpu,
-  memory: data.private.memory,
-  network: data.private.networkBytesPerSecond ?? 0,
-  neighbours: data.neighbours,
-}));
+const news = document.getElementById('news');
+window.pc.onShown((data) => {
+  scene.set({
+    ...data.public,
+    cpu: data.private.cpu,
+    memory: data.private.memory,
+    network: data.private.networkBytesPerSecond ?? 0,
+    neighbours: data.neighbours,
+    visits: data.visits,
+  });
+  news.hidden = !data.news;
+  if (data.news) { news.textContent = data.news; hangAbove(news, scene.home()); }
+});
 const label = hangLabel();
 
 let over = false;
@@ -34,6 +40,8 @@ window.addEventListener('pointermove', (event) => {
     return;
   }
   const house = scene.at(event.clientX, event.clientY);
+  // Pointing at your building means that you have read its sign
+  if (house?.own && !over && !news.hidden) window.pc.newsRead();
   setOver(house !== null);
   label(house);
 });
@@ -41,17 +49,17 @@ document.addEventListener('pointerleave', () => { if (!press) { setOver(false); 
 
 window.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || !scene.at(event.clientX, event.clientY)) return;
-  press = { x: event.screenX, y: event.screenY, moved: false };
+  press = { x: event.screenX, y: event.screenY, moved: false, on: scene.at(event.clientX, event.clientY) };
   canvas.setPointerCapture(event.pointerId);
   document.body.classList.add('dragging');
 });
 function release(event) {
   if (!press) return;
-  const { moved } = press;
+  const { moved, on } = press;
   press = null;
   document.body.classList.remove('dragging');
   if (moved) window.pc.drag('end');
-  else if (event.type === 'pointerup') window.pc.openDetails();
+  else if (event.type === 'pointerup') { if (on.own) window.pc.openDetails(); else window.pc.openVisitMenu(on.id); }
 }
 window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);
@@ -68,5 +76,7 @@ window.addEventListener('wheel', (event) => {
 
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  if (scene.at(event.clientX, event.clientY)) window.pc.openMenu();
+  const house = scene.at(event.clientX, event.clientY);
+  if (house?.own) window.pc.openMenu();
+  else if (house) window.pc.openVisitMenu(house.id);
 });

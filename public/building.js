@@ -1,6 +1,7 @@
 // Draws the street as pixel art. Everything is made of small isometric boxes.
 // Ground coordinates: "a" runs down-right, "b" runs down-left, "z" is up.
 // Your building stands on the corner. Neighbours stand along the two roads behind it.
+import { createPeople, doorsOf, groundAt } from './people.js';
 
 const HALF = 22;          // half the width of the widest part of the building
 const EDGE_BACK = -34;    // the plot of land runs from here...
@@ -18,6 +19,19 @@ const LOOKS = [
   ['#c9a26b', '#9c7653', '#b5503f'], ['#6f86a8', '#53648a', '#d08a3c'], ['#7f9a80', '#5c7568', '#b5503f'],
   ['#94657f', '#6f4a68', '#4f8f88'], ['#d3c2a5', '#a8957f', '#4f6aa0'], ['#757286', '#565368', '#c98f3d'],
 ];
+
+// Small pictures, one letter per colour. A dot is empty.
+const INVADER = ['..#.....#..', '...#...#...', '..#######..', '.##.###.##.', '###########', '#.#######.#', '#.#.....#.#', '...##.##...'];
+const MOON = ['..###....', '.###.....', '###...*..', '###..***.', '###...*..', '####....#', '.#######.', '..#####..'];
+const GIFTS = {
+  flowers: [['r', 'y', 'p'], ['g', 'g', 'g'], ['o', 'o', 'o'], ['.', 'o', '.']],
+  cake: [['.', '.', 'y', '.', '.'], ['p', 'p', 'p', 'p', 'p'], ['w', 'w', 'w', 'w', 'w'], ['w', 'p', 'w', 'p', 'w']],
+  lantern: [['.', 'd', '.'], ['d', 'd', 'd'], ['l', 'l', 'l'], ['l', 'l', 'l'], ['d', 'd', 'd']],
+};
+const GIFT_COLORS = { r: '#e2574c', y: '#ffd36b', p: '#f08fb0', g: '#5d8f5a', o: '#a5624a', w: '#f6ead8', d: '#5a3a3a', l: '#ffc34d' };
+const GREENS = ['#4f7a58', '#6b9862', '#5f8a52', '#7fab66'];
+const BLOSSOMS = ['#f08fb0', '#f6ead8', '#e9c46a'];
+const NO_PARTS = { arcade: 0, cafe: 0, workshop: 0, garden: 0 };
 
 const GLYPHS = {
   A: ['010', '101', '111', '101', '101'], R: ['110', '101', '110', '101', '101'],
@@ -134,6 +148,14 @@ export function sizeFor(floors, neighbours = []) {
   };
 }
 
+/** Everything smoke comes out of: the chimney, and the workshop's tall stacks. */
+function chimneysOf({ parts }, { half: r, top }) {
+  const all = [{ a: -r + 5.5, b: -r + 5.5, z: top + 14 }];
+  if (parts.workshop > 0) all.push({ a: r - 11, b: -r + 5, z: top + 27, stack: true });
+  if (parts.workshop > 1) all.push({ a: -r + 5, b: r - 11, z: top + 27, stack: true });
+  return all;
+}
+
 export function createScene(canvas, { reducedMotion = false, backdrop = true, freeArea }) {
   const screen = canvas.getContext('2d');
   const layer = () => { const c = document.createElement('canvas'); return { c, x: c.getContext('2d') }; };
@@ -147,13 +169,15 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   function createHouse(id, seed, look) {
     return {
       id, seed, look, name: '', side: 'corner', da: 0, db: 0,
-      mood: 'calm', floors: 5, shownFloors: 5, cpu: 0, memory: 30,
+      mood: 'calm', floors: 5, shownFloors: 5, cpu: 0, memory: 30, parts: NO_PARTS,
       body: layer(), front: layer(), smoke: [], smokeDue: 0, sleepers: [], sleepDue: 0,
     };
   }
   const own = createHouse(null, 0, OWN_LOOK);
   let neighbours = [];
+  let visits = [];
   let network = 0;
+  const people = createPeople({ reducedMotion });
   /** From the far ends of the street to the corner, so nearer things cover farther ones. */
   const farToNear = () => [...neighbours].sort((p, q) => p.da + p.db - q.da - q.db).concat(own);
 
@@ -348,6 +372,10 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     const r = roof.half;
     p.box(-r + 2, -r + 9, -r + 2, -r + 9, roof.top, 14, '#3a2d3a', darker(wall, 0.1), darker(wallShade, 0.1));
     p.box(-r + 1, -r + 10, -r + 1, -r + 10, roof.top + 12, 2, '#3a2d3a', '#ecd3ae', '#c4a289');
+    for (const { a, b, stack } of chimneysOf(house, roof)) if (stack) {
+      p.box(a - 3, a + 3, b - 3, b + 3, roof.top, 27, '#3a2d3a', '#b98a72', '#8d6457');
+      for (const up of [14, 21]) { p.left(b + 3, a - 3, roof.top + up, 6, 3, '#f0e2c8'); p.right(a + 3, b - 3, roof.top + up, 6, 3, '#cdb79f'); }
+    }
     for (const [a, b] of [[r - 11, r - 4], [r - 4, r - 4], [r - 4, r - 11]]) p.dot(a, b, roof.top, 1, 5, '#4b3a42');
     p.box(r - 12, r - 3, r - 12, r - 3, roof.top + 4, 10, '#c08d66', '#a5724f', '#80543f');
     p.left(r - 3, r - 12, roof.top + 7, 9, 1, '#6d4738');
@@ -360,7 +388,10 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
 
     // Things that stand in front of the windows
     const q = penFor(house, house.front.x, mark);
-    drawSign(q, false);
+    if (house.parts.garden) drawGarden(q, house, tiers);
+    if (house.parts.cafe) drawCafe(q, house);
+    if (house.parts.arcade) drawSign(q, false);
+    if (house.parts.arcade > 1) drawInvader(q, roof, false);
 
     // Trees and street lamps, back to front
     for (const [a, b, size] of treesFor(house)) {
@@ -379,9 +410,9 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
 
   const lampsFor = ({ side }) => (side === 'left' ? [[-8, 31]] : side === 'right' ? [[31, -8]] : [[-6, 31], [31, 16]]);
   // Back to front
-  const treesFor = ({ side }) => (side === 'left' ? [[-32, -8, 1], [32, -24, 0], [31, 28, 0]]
+  const treesFor = ({ side, parts }) => (side === 'left' ? [[-32, -8, 1], [32, -24, 0], [31, 28, 0]]
     : side === 'right' ? [[-8, -32, 1], [-24, 32, 0], [28, 31, 0]]
-    : [[-28, 12, 1], [12, -28, 1], [-26, 29, 0], [29, -24, 0], [29, 4, 0]]);
+    : [[-28, 12, 1], [12, -28, 1], [-26, 29, 0], [29, -24, 0], ...(parts.cafe ? [] : [[29, 4, 0]])]); // the café's tables stand there
 
   /** Evening and night fall over everything drawn on a layer so far. */
   function shade(x) {
@@ -407,6 +438,115 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     }
   }
 
+  /** Plants climb up from the lobby and hang down from the ledges. They leave most windows free. */
+  function drawGarden(q, { seed, parts }, tiers) {
+    const full = parts.garden > 1;
+    const leaf = (...key) => { const n = noise(seed, ...key, 70); return n > (full ? 0.93 : 0.97) ? BLOSSOMS[Math.floor(n * 1000) % 3] : GREENS[Math.floor(n * 97) % 4]; };
+    tiers.forEach(({ count, half, z, top }, n) => {
+      const walls = [[q.left, 0], [q.right, 1]];
+      for (const [draw, wall] of walls) for (let i = 0; i < half * 2; i++) {
+        // From above: long and short strands
+        const strand = noise(seed, n, wall, i >> 1, 71);
+        if (strand > (full ? 0.3 : 0.62)) {
+          const long = 1 + Math.floor(noise(seed, n, wall, i, 72) * (full ? 9 : 5));
+          for (let y = 0; y < long; y++) draw(half, -half + i, top - 1 - y, 1, 1, leaf(n, wall, i, y));
+        }
+        // From below: thick at the outer edge of the left wall, thinner towards the middle
+        const edge = wall ? half * 2 - i : i, width = full ? 20 : 12;
+        if (n > 0 || (wall && !full) || edge > width) continue;
+        const tall = count * FLOOR * (full ? 0.9 : 0.6) * (1 - edge / width) * (0.6 + 0.5 * noise(seed, wall, i >> 1, 73));
+        for (let y = 0; y < tall; y++) if (noise(seed, wall, i, y, 74) < 0.85 - 0.45 * y / tall) draw(half, -half + i, z + y, 1, 1, leaf(wall, i, y, 75));
+      }
+      if (full && tiers[n + 1]) for (const [a, b] of [[-half + 12, half - 2], [half - 14, half - 2], [half - 2, half - 14], [half - 2, -half + 12]]) {
+        q.dot(a, b, top, 6, 4, GREENS[0]);
+        q.dot(a, b, top + 2, 4, 3, GREENS[3]);
+      }
+    });
+  }
+
+  /** Tables outside, and later a moon above the shop windows. */
+  function drawCafe(q, { parts }) {
+    for (let i = 0; i < 9; i++) {
+      const stripe = i % 2 ? '#f0e2c8' : '#b84a48';
+      q.box(HALF, HALF + 5, 1 + i * 2, 3 + i * 2, 11, 2, stripe, '#8f3a3c', stripe);
+    }
+    for (const b of [5, 14]) {
+      q.dot(29, b, 0, 1, 11, '#5f4038');
+      q.dot(29, b, 3, 5, 1, '#f0e2c8');
+      q.dot(29, b, 9, 9, 2, '#e9b44c');
+      q.dot(29, b, 11, 5, 1, '#f6d27e');
+    }
+    if (parts.cafe > 1) drawMoon(q, false);
+  }
+
+  function drawMoon(p, on) {
+    const z = LOBBY + 2, b = 4;
+    if (!on) { p.right(HALF, b, z, 13, 12, '#33263f'); p.right(HALF, b, z + 11, 13, 1, '#4a3550'); }
+    MOON.forEach((row, y) => [...row].forEach((bit, x) => { if (bit !== '.') p.right(HALF, b + 10 - x, z + 9 - y, 1, 1, on ? (bit === '*' ? '#fff6d8' : '#ffd36b') : '#7d6f7c'); }));
+  }
+
+  /** The big sign on the roof, for people who really like games. */
+  function drawInvader(p, { half: r, top }, on, blink = false) {
+    // It faces us instead of following the wall, or nobody could tell what it is
+    const a = -r + 6, b = r - 4;
+    if (!on) for (const at of [-2, 2]) p.dot(a + at / 2, b - at / 2, top, 1, 6, '#4b3a42');
+    INVADER.forEach((row, y) => [...row].forEach((bit, x) => {
+      if (bit === '#') p.dot(a + (x - 5) / 2, b - (x - 5) / 2, top + 12 - y, 1, 1, on ? (blink ? '#4fe0dc' : '#ff4f9a') : '#8d7594');
+    }));
+  }
+
+  /** What friends left at the door during the last day. */
+  function drawGifts(house) {
+    const gifts = visits.filter((v) => v.to === house.id && v.what !== 'knock' && people.delivered(v)).slice(-3);
+    const p = penFor(house, street.x);
+    gifts.forEach(({ what }, i) => {
+      const [a, b] = house.side === 'right' ? [27, [-2, -22, -27][i]] : [21 + i * 5, 27];
+      const rows = GIFTS[what], warm = what === 'lantern' && house.mood !== 'off';
+      if (warm && sky.night > 0.25) p.ground(a - 4, Math.min(a + 5, 34), b - 4, Math.min(b + 5, 34), 0, 'rgb(255 195 77 / .3)');
+      rows.forEach((row, y) => row.forEach((letter, x) => {
+        if (letter === '.') return;
+        const glows = (warm && letter === 'l') || (what === 'cake' && letter === 'y');
+        const color = glows ? GIFT_COLORS[letter] : inThisLight(GIFT_COLORS[letter]);
+        street.x.fillStyle = color;
+        street.x.fillRect(Math.round(ox + house.da - house.db + a - b - row.length / 2) + x, Math.round(oy + (house.da + house.db + a + b) / 2) - rows.length + y, 1, 1);
+      }));
+    });
+  }
+
+  /** A colour the way it looks at this time of day. */
+  const inThisLight = (hex) => css(mix(rgb(hex), sky.shade, sky.shadeAmount * 0.8));
+
+  function drawPerson(p, person, time) {
+    const { a, b, shirt, skin, hair, walking, act, carries } = person;
+    const hop = act === 'dance' && Math.floor(time / 260 + person.pace * 9) % 2 ? 1 : 0;
+    const c = inThisLight;
+    if (walking && Math.floor(time / 150 + person.pace * 9) % 2) { p.dot(a - 1, b, 0, 1, 2, c('#3a3448')); p.dot(a + 1, b, 0, 1, 2, c('#3a3448')); }
+    else p.dot(a, b, hop, 2, 2, c('#3a3448'));
+    p.dot(a, b, 2 + hop, 3, 3, c(shirt));
+    if (hop) { p.dot(a - 1.5, b + 1.5, 4, 1, 2, c(skin)); p.dot(a + 1.5, b - 1.5, 4, 1, 2, c(skin)); }
+    p.dot(a, b, 5 + hop, 2, 2, c(skin));
+    p.dot(a, b, 7 + hop, 2, 1, c(hair));
+    if (carries === 'bag') p.dot(a + 1.5, b - 1.5, 1, 2, 2, c('#7a4e3a'));
+    else if (carries) GIFTS[carries].forEach((row, y) => row.forEach((letter, x) => {
+      if (letter === '.') return;
+      ctx.fillStyle = GIFT_COLORS[letter];
+      ctx.fillRect(Math.round(ox + a - b - row.length / 2) + x, Math.round(oy + (a + b) / 2) - 9 - GIFTS[carries].length + y, 1, 1);
+    }));
+    if (act === 'knock' && Math.floor(time / 300) % 2) { p.dot(a, b, 17, 1, 3, '#fff0b8'); p.dot(a, b, 15, 1, 1, '#fff0b8'); }
+  }
+
+  /** While everyone sleeps, a cat keeps an eye on the street. */
+  function drawCat(p, house, time) {
+    const [a, b] = groundAt(doorsOf(house)[0] + (house.side === 'right' ? -31 : -26), 0.7);
+    const fur = inThisLight('#e0a35c'), dark = inThisLight('#b87a40');
+    const tail = !reducedMotion && Math.floor(time / 900) % 3 === 0 ? 1 : 0;
+    p.dot(a, b, 0, 5, 3, fur);
+    p.dot(a - 1.5, b + 1.5, 2, 3, 3, fur);
+    p.dot(a - 2.5, b + 2.5, 5, 1, 1, dark);
+    p.dot(a - 0.5, b + 0.5, 5, 1, 1, dark);
+    p.dot(a + 2, b - 2, 1 + tail, 1, 3, dark);
+  }
+
   /** Puts the whole street together: each building, its lights, then what stands in front. */
   function drawStreet(time) {
     street.x.clearRect(0, 0, W, H);
@@ -415,7 +555,11 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       street.x.drawImage(house.body.c, 0, 0);
       drawLights(house, p, time);
       street.x.drawImage(house.front.c, 0, 0);
-      if (house.mood === 'gaming') drawSign(p, true);
+      const roof = tiersFor(house.shownFloors).at(-1), dark = sky.night > 0.25;
+      if (house.mood === 'gaming' && house.parts.arcade) drawSign(p, true);
+      if (house.mood === 'gaming' && house.parts.arcade > 1) drawInvader(p, roof, true, !reducedMotion && Math.floor(time / 700) % 2 === 1);
+      if (house.mood !== 'off' && dark && house.parts.cafe > 1) drawMoon(p, true);
+      drawGifts(house);
       if (sky.night > 0.25) for (const [a, b] of lampsFor(house)) p.dot(a, b, 20, 5, 2, '#fff0b8');
     }
   }
@@ -456,6 +600,11 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       p.right(HALF, -11, 0, 5, 9, '#f2b765');
       p.right(HALF, -17, 0, 5, 9, '#f2b765');
     }
+    // The café stays open all night, even while you sleep
+    if (house.parts.cafe && !off && sky.night > 0.25) {
+      for (const at of [2, 11]) p.right(HALF, at, 3, 7, 7, '#ffd98a');
+      p.ground(HALF, 34, 0, 20, 0, 'rgb(255 211 107 / .22)');
+    }
     if (sky.night > 0.25) for (const [a, b] of lampsFor(house)) {
       p.ground(Math.min(a - 5, 26), Math.min(a + 5, 34), Math.min(b - 5, 26), Math.min(b + 5, 34), 0, 'rgb(255 211 107 / .28)');
     }
@@ -478,7 +627,10 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     }
     const roof = tiersFor(shownFloors).at(-1);
     if (!off && (reducedMotion || Math.floor(time / 1200 + seed % 7 / 7) % 2)) p.dot(roof.half - 5, -roof.half + 5, roof.top + 26, 2, 2, '#ff5a4a');
-    if (busy) p.ground(-roof.half + 3, -roof.half + 8, -roof.half + 3, -roof.half + 8, roof.top + 14, '#ff8a3c');
+    if (busy) {
+      p.ground(-roof.half + 3, -roof.half + 8, -roof.half + 3, -roof.half + 8, roof.top + 14, '#ff8a3c');
+      for (const { a, b, z, stack } of chimneysOf(house, roof)) if (stack) p.ground(a - 2, a + 2, b - 2, b + 2, z, '#ff8a3c');
+    }
   }
 
   /** How far back each road goes, seen from the corner. */
@@ -523,7 +675,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       house.smokeDue += dt * (house.cpu < 4 || reducedMotion ? 0 : house.cpu / 100 * 20 + 0.8);
       while (house.smokeDue > 1) {
         house.smokeDue--;
-        house.smoke.push({ x: (Math.random() - 0.5) * 4, y: 0, age: 0, life: 3 + Math.random() * 2 + house.cpu / 40, size: 2 + Math.random() * 2, tone: Math.random() });
+        house.smoke.push({ x: (Math.random() - 0.5) * 4, y: 0, age: 0, life: 3 + Math.random() * 2 + house.cpu / 40, size: 2 + Math.random() * 2, tone: Math.random(), from: Math.random() });
       }
       for (const s of house.smoke) { s.age += dt; s.y += dt * (13 - s.age); s.x += dt * windy * (0.4 + s.age * 0.35); }
       house.smoke = house.smoke.filter((s) => s.age < s.life);
@@ -533,6 +685,8 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       for (const z of house.sleepers) z.age += dt;
       house.sleepers = house.sleepers.filter((z) => z.age < 4.5);
     }
+
+    people.step(dt);
 
     // Under 3 KB/s the street is empty. Every tenfold increase brings more cars.
     const traffic = clamp(Math.log10(Math.max(1, network) / 3000) / 3.3, 0, 1);
@@ -569,6 +723,8 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     ctx.drawImage(street.c, 0, 0);
 
     const p = pen(ctx, ox, oy);
+    for (const house of farToNear()) if (house.mood === 'asleep') drawCat(p, house, time);
+    for (const person of people.outside()) drawPerson(p, person, time);
     // On each road the outer lane is nearer to us, so it is drawn last
     for (const outer of [false, true]) for (const car of cars) if (car.outer === outer) drawCar(p, car);
     for (const house of farToNear()) drawAir(house);
@@ -582,14 +738,15 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   /** Smoke, and the little z's of a sleeping PC. */
   function drawAir(house) {
     const roof = tiersFor(house.shownFloors).at(-1);
-    const chimney = -roof.half + 5.5;
+    const chimneys = chimneysOf(house, roof);
     const x0 = ox + house.da - house.db, y0 = oy + (house.da + house.db) / 2;
     for (const s of house.smoke) {
       const size = Math.round(s.size + s.age * 1.5);
       const fade = (1 - s.age / s.life) * (house.mood === 'busy' ? 0.62 : 0.45);
       const tone = mix(mix([232, 222, 218], [120, 108, 122], s.tone), sky.shade, sky.night * 0.28);
       ctx.fillStyle = `rgb(${tone.map(Math.round).join(' ')} / ${fade})`;
-      ctx.fillRect(Math.round(x0 + s.x - size / 2), Math.round(y0 + chimney - roof.top - 14 - s.y - size), size, size);
+      const { a, b, z } = chimneys[Math.floor(s.from * chimneys.length)];
+      ctx.fillRect(Math.round(x0 + a - b + s.x - size / 2), Math.round(y0 + (a + b) / 2 - z - s.y - size), size, size);
     }
     for (const z of house.sleepers) {
       ctx.fillStyle = `rgb(246 234 216 / ${clamp(Math.min(z.age * 2, 4.5 - z.age), 0, 1)})`;
@@ -611,7 +768,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
         house.floors = house.shownFloors = n.floors;
       }
       const [cpu, memory] = GUESS[n.mood];
-      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, cpu, memory }, placeFor(i));
+      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory }, placeFor(i));
     });
     // Everyone gets their own colour, and nobody on the street has the same one
     const free = new Set(LOOKS.filter((look) => !neighbours.some((h) => h.look === look)));
@@ -626,14 +783,18 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   requestAnimationFrame(frame);
 
   return {
-    set({ mood, floors, cpu, memory, network: traffic, neighbours: list = [] }) {
+    set({ mood, floors, parts = NO_PARTS, cpu, memory, network: traffic, neighbours: list = [], visits: visited = [] }) {
       const before = extent();
       const looks = () => JSON.stringify([own.mood, neighbours.map((h) => [h.id, h.mood])]);
-      const looked = looks();
-      Object.assign(own, { mood, floors, cpu, memory });
+      const built = () => JSON.stringify([own, ...neighbours].map((h) => h.parts));
+      const looked = looks(), was = built();
+      Object.assign(own, { mood, floors, parts, cpu, memory });
       network = traffic;
       setNeighbours(list);
+      visits = visited;
+      people.update([own, ...neighbours], visits);
       if (looks() !== looked) lastStreet = 0;
+      if (built() !== was) dirty = true;
       // Make room before growing, so no roof ever leaves the screen
       const after = extent();
       if (after.height > before.height || after.left !== before.left || after.right !== before.right) layout();
@@ -646,14 +807,20 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       const owner = owners[py * W + px];
       if (!owner) return null;
       const house = owner === 1 ? own : neighbours[owner - 2];
-      if (!house) return null;
-      const roof = tiersFor(house.shownFloors).at(-1);
-      return {
-        own: house === own, name: house.name, mood: house.mood, floors: house.floors,
-        // Where a label can hang: just above the roof
-        x: box.left + (ox + house.da - house.db) / W * box.width,
-        y: box.top + (oy + (house.da + house.db) / 2 - roof.top - 30) / H * box.height,
-      };
+      return house ? signFor(house) : null;
     },
+    /** Where a sign about your own building can hang. */
+    home: () => signFor(own),
   };
+
+  function signFor(house) {
+    const box = canvas.getBoundingClientRect();
+    const roof = tiersFor(house.shownFloors).at(-1);
+    return {
+      own: house === own, id: house.id, name: house.name, mood: house.mood, floors: house.floors,
+      // Where a label can hang: just above the roof
+      x: box.left + (ox + house.da - house.db) / W * box.width,
+      y: box.top + (oy + (house.da + house.db) / 2 - roof.top - 30) / H * box.height,
+    };
+  }
 }

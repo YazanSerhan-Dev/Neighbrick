@@ -1,16 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoodTracker, floorsFor, MAX_FLOORS, publicView } from '../lib/mood.js';
+import { createMoodTracker, publicView } from '../lib/mood.js';
 
 const quiet = { cpu: 5, idleSeconds: 0, fullScreen: false, foregroundGpu: 0 };
-
-test('the building grows with uptime and then stops', () => {
-  const day = 86_400;
-  assert.equal(floorsFor(0), 5);
-  assert.equal(floorsFor(day), 9);
-  assert.ok(floorsFor(14 * day) > floorsFor(7 * day));
-  assert.equal(floorsFor(10_000 * day), MAX_FLOORS);
-});
 
 test('one processor spike does not make it busy, steady work does', () => {
   const next = createMoodTracker();
@@ -41,7 +33,7 @@ test('works when the extra Windows readings are missing', () => {
   assert.equal(next({ cpu: 5, idleSeconds: 0, fullScreen: false, foregroundGpu: null }), 'calm');
 });
 
-test('neighbours only ever see the mood and the number of floors', () => {
-  const view = publicView({ mood: 'busy', floors: 9, cpu: 80, app: 'secret' });
-  assert.deepEqual(Object.keys(view).sort(), ['floors', 'mood']);
+test('neighbours only ever see the mood, the floors and the parts', () => {
+  const view = publicView({ mood: 'busy', floors: 9, cpu: 80, app: 'secret', hours: { gaming: 50 }, parts: { arcade: 2, hours: 50 } });
+  assert.deepEqual(view, { mood: 'busy', floors: 9, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 } });
 });

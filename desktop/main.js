@@ -2,10 +2,14 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, ses
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { grown, PARTS, withoutHidden } from '../lib/life.js';
+import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { sizeFor } from '../public/building.js';
+import { GIFTS, growthNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
+import { openLife } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
 import { loadStreet, saveStreet } from './street-file.js';
 
@@ -13,11 +17,13 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [] };
 let building = null;
 let details = null;
 let tray = null;
 let live = null;
+let life = null;    // what the building remembers
+let news = [];      // small signs above the roof, shown one after another
 let preview = null;
 let drag = null;
 let steppedAside = false;
@@ -36,6 +42,7 @@ function loadSettings() {
     if (Number.isFinite(saved.spot?.x) && Number.isFinite(saved.spot?.bottom)) settings.spot = { x: saved.spot.x, bottom: saved.spot.bottom };
     settings.size = cleanSize(saved.size);
     for (const key of ['inFront', 'visible']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
   } catch { /* first start, or an unreadable file: keep the defaults */ }
 }
 
@@ -45,11 +52,18 @@ function saveSettings() {
 
 const shown = () => preview ?? live;
 const neighbours = () => street?.neighbours() ?? [];
+const visits = () => street?.visits() ?? [];
+
+const NEWS_SECONDS = 20;
+function announce(...texts) {
+  news = [...news, ...texts.map((text) => ({ text, left: NEWS_SECONDS }))].slice(-5);
+  refresh();
+}
 
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
-  const { mood, floors } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, name: streetInfo.name };
+  const { mood, floors, parts } = live.public;
+  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, name: streetInfo.name };
 }
 
 function tellStreet() {
@@ -65,6 +79,7 @@ function sendStreetToDetails() {
     status: street?.status ?? 'off',
     full: street?.full ?? false,
     neighbours: neighbours(),
+    visits: visits(),
     seen: live ? forNeighbours() : null,
   });
 }
@@ -75,7 +90,11 @@ function keepStreet() {
 
 function enterStreet(secret, saved) {
   streetInfo.secret = secret;
-  street = joinStreet({ secret, saved, relay: RELAY, onChange: () => { keepStreet(); refresh(); sendStreetToDetails(); } });
+  street = joinStreet({
+    secret, saved, relay: RELAY,
+    onChange: () => { keepStreet(); refresh(); sendStreetToDetails(); },
+    onVisit: (visit) => announce(visitNews(visit)),
+  });
   keepStreet();
   tellStreet();
   refresh();
@@ -133,15 +152,26 @@ function refresh() {
   const data = shown();
   if (!data) return;
   place();
-  building?.webContents.send('shown', { ...data, neighbours: neighbours() });
+  building?.webContents.send('shown', { ...data, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '' });
   tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
 }
 
-function onReading(data) {
-  live = data;
+function onReading({ mood, here, ...data }) {
+  const before = grown(life.hours);
+  life.add({ mood, here });
+  const { floors, parts } = grown(life.hours);
+  live = {
+    ...data,
+    life: { hours: life.hours, since: life.since, hidden: settings.hiddenParts },
+    public: publicView({ mood, floors, parts: withoutHidden(parts, settings.hiddenParts) }),
+  };
+  const grew = growthNews(before, { floors, parts });
+  if (grew.length) { life.keep(); announce(...grew); }
   // Step aside only for a full-screen app on the same screen as the building
   const physical = data.fullScreenOn && screen.screenToDipRect(null, data.fullScreenOn);
   steppedAside = sameScreen(physical, currentDisplay().bounds);
+  // News waits until somebody is there to read it
+  if (news.length && here && building?.isVisible() && (news[0].left -= 2) < 0) news.shift();
   tellStreet();
   refresh();
   updateVisibility();
@@ -164,6 +194,7 @@ function createBuilding() {
   lockDown(building);
   building.setIgnoreMouseEvents(true, { forward: true });
   building.on('closed', () => { building = null; });
+  building.on('session-end', () => life.keep()); // Windows is shutting down
   building.webContents.on('did-finish-load', refresh);
   building.loadFile(here('../public/desktop.html'));
 }
@@ -223,11 +254,37 @@ function buildMenu() {
   tray?.setContextMenu(menu);
 }
 
+/** Knocks or leaves a gift, and says so when it didn't work. */
+async function visit(id, what) {
+  const result = await street?.visit(id, what) ?? 'failed';
+  if (result === 'wait') announce('Wait a moment before the next visit');
+  if (result === 'failed') announce('That didn’t reach the street');
+  return result;
+}
+
+function openVisitMenu(id) {
+  const neighbour = neighbours().find((n) => n.id === id);
+  if (!neighbour) return;
+  tray?.popUpContextMenu(Menu.buildFromTemplate([
+    { label: (neighbour.name || 'A neighbour').replaceAll('&', '&&'), enabled: false },
+    { type: 'separator' },
+    { label: 'Knock on the door', click: () => visit(id, 'knock') },
+    ...Object.entries(GIFTS).map(([what, words]) => ({ label: `Leave ${words}`, click: () => visit(id, what) })),
+  ]));
+}
+
 const from = (event, window) => window !== null && event.sender === window.webContents;
 
 ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgnoreMouseEvents(!on, { forward: true }); });
 ipcMain.on('open-details', (event) => { if (from(event, building)) openDetails(); });
 ipcMain.on('open-menu', (event) => { if (from(event, building)) tray?.popUpContextMenu(menu); });
+ipcMain.on('open-visit-menu', (event, id) => { if (from(event, building)) openVisitMenu(id); });
+ipcMain.on('news-read', (event) => { if (from(event, building) && news.length) { news.shift(); refresh(); } });
+ipcMain.handle('visit', (event, id, what) => (from(event, details) ? visit(id, what) : 'failed'));
+ipcMain.on('show-part', (event, name, on) => {
+  if (!from(event, details) || !Object.hasOwn(PARTS, name)) return;
+  setSetting('hiddenParts', Object.keys(PARTS).filter((part) => (part === name ? !on : settings.hiddenParts.includes(part))));
+});
 ipcMain.on('resize', (event, steps) => { if (from(event, building) && !drag) setSize(settings.size + Math.sign(steps) * SIZES.step); });
 ipcMain.on('set-size', (event, size) => { if (from(event, details)) setSize(size); });
 ipcMain.on('preview', (event, data) => { if (from(event, details)) { preview = data; refresh(); } });
@@ -285,13 +342,16 @@ else {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
 
     loadSettings();
+    life = openLife(join(app.getPath('userData'), 'life.json'));
     createBuilding();
     tray = new Tray(buildingIcon(2));
     tray.on('click', openDetails);
     buildMenu();
     restoreStreet();
     const stop = watchPc(onReading);
-    app.on('will-quit', stop);
+    const keeping = setInterval(() => life.keep(), 60_000);
+    app.on('will-quit', () => { stop(); clearInterval(keeping); life.keep(); });
+    powerMonitor.on('suspend', () => life.keep());
     powerMonitor.on('resume', () => street?.reconnect());
     let saidGoodbye = false;
     app.on('before-quit', (event) => {

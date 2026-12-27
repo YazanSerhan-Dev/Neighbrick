@@ -42,16 +42,18 @@ test('messages can only be read with the invite, and changed ones are refused', 
   assert.equal(sealed.length, seal(keys, { mood: 'calm', name: '' }).length);
 });
 
-test('two friends see each other, and only mood, floors and name are sent', async (t) => {
+test('two friends see each other, and only mood, floors, parts and name are sent', async (t) => {
   const { relay, secret, join } = await onStreet(t);
   const a = join(), b = join();
-  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe' });
+  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' } });
   b.show({ mood: 'calm', floors: 6, name: '' });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11 });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 } });
   for (const { topic, body } of relay.log) {
-    assert.deepEqual(Object.keys(unseal(keysFor(secret), body)).sort(), ['at', 'floors', 'id', 'mood', 'name', 'v']);
+    const message = unseal(keysFor(secret), body);
+    assert.deepEqual(Object.keys(message).sort(), ['at', 'floors', 'id', 'mood', 'name', 'parts', 'v']);
+    assert.deepEqual(Object.keys(message.parts).sort(), ['arcade', 'cafe', 'garden', 'workshop']);
     assert.doesNotMatch(topic + body, /busy|Ada|secret/);
   }
   a.show({ mood: 'gaming', floors: 11, name: 'Ada' });
@@ -153,6 +155,87 @@ test('neighbours and identity are remembered between starts', async (t) => {
   again.show({ mood: 'busy', floors: 5, name: 'Bo' });
   await until(() => a.neighbours()[0].mood === 'busy', 'Bo to return');
   assert.equal(a.neighbours().length, 1);
+});
+
+test('a knock and a gift arrive once, and everyone on the street can see them', async (t) => {
+  const { relay, secret, join } = await onStreet(t, { ...FAST, visit: 0 });
+  const heard = [];
+  const a = join(), b = join({ onVisit: (v) => heard.push(v) }), c = join();
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  b.show({ mood: 'calm', floors: 5, name: 'Bo' });
+  c.show({ mood: 'calm', floors: 5, name: 'Cy' });
+  await until(() => [a, b, c].every((p) => p.neighbours().length === 2), 'everyone to meet');
+  const bo = a.neighbours().find((n) => n.name === 'Bo').id;
+  assert.equal(await a.visit(bo, 'knock'), 'sent');
+  assert.equal(await a.visit(bo, 'cake'), 'sent');
+  await until(() => heard.length === 2 && c.visits().length === 2, 'both visits');
+  assert.deepEqual(heard, [{ what: 'knock', name: 'Ada', late: false }, { what: 'cake', name: 'Ada', late: false }]);
+  assert.deepEqual(b.visits().map((v) => [v.to, v.what]), [[null, 'knock'], [null, 'cake']]);
+  assert.deepEqual(a.visits().map((v) => [v.from, v.to]), [[null, bo], [null, bo]]);
+  assert.equal(new Set(c.visits().map((v) => v.key)).size, 2);
+  for (const { body } of [...relay.log]) relay.replay(keysFor(secret).topic, body);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(heard.length, 2);
+  assert.equal(await a.visit(bo, 'bomb'), 'failed');
+  assert.equal(await a.visit('ab'.repeat(8), 'knock'), 'failed');
+  await a.leave();
+  await until(() => b.visits().length === 0, 'the visits of someone who left to disappear');
+});
+
+test('a gift left while the PC was off is waiting, and is not announced twice', async (t) => {
+  const { join } = await onStreet(t, { ...FAST, visit: 0 });
+  const a = join(), b = join();
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  b.show({ mood: 'calm', floors: 5, name: 'Bo' });
+  await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
+  const saved = JSON.parse(JSON.stringify(b.save()));
+  await b.close();
+  await until(() => a.neighbours()[0].mood === 'off', 'Bo to go dark');
+  assert.equal(await a.visit(a.neighbours()[0].id, 'flowers'), 'sent');
+  const heard = [];
+  const back = join({ saved, onVisit: (v) => heard.push(v) });
+  await until(() => heard.length === 1 && back.visits().length === 1, 'the flowers');
+  const later = JSON.parse(JSON.stringify(back.save()));
+  await back.close();
+  const again = join({ saved: later, onVisit: (v) => heard.push(v) });
+  await until(() => again.status === 'online', 'connection');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(heard.length, 1);
+  assert.equal(again.visits().length, 1);
+});
+
+test('nobody can knock without end, and old visits are forgotten', async (t) => {
+  const { join } = await onStreet(t, { ...FAST, visit: 60_000, remember: 120 });
+  const a = join(), b = join();
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  b.show({ mood: 'calm', floors: 5, name: 'Bo' });
+  await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
+  const { id } = a.neighbours()[0];
+  assert.equal(await a.visit(id, 'knock'), 'sent');
+  assert.equal(await a.visit(id, 'knock'), 'wait');
+  await until(() => a.visits().length === 0 && b.visits().length === 0, 'the knock to be forgotten');
+});
+
+test('visits from strangers and made-up ones are ignored', async (t) => {
+  const { relay, secret, join } = await onStreet(t);
+  const heard = [];
+  const a = join({ onVisit: (v) => heard.push(v) });
+  a.show({ mood: 'calm', floors: 5, name: 'Ada' });
+  await until(() => a.status === 'online' && relay.log.length === 1, 'connection');
+  const keys = keysFor(secret), me = a.save().me, id = 'cd'.repeat(8);
+  let at = Date.now();
+  const say = (more) => relay.replay(keys.topic, seal(keys, { v: 1, id, at: at++, ...more }));
+  say({ to: me, what: 'knock' });
+  say({ name: 'x', mood: 'calm', floors: 5 });
+  say({ to: me, what: 'constructor' });
+  say({ to: 'nobody', what: 'knock' });
+  say({ to: 'ef'.repeat(8), what: 'knock' });
+  say({ to: id, what: 'knock' });
+  await until(() => a.neighbours().length === 1, 'the new neighbour');
+  await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual([heard.length, a.visits().length], [0, 0]);
+  say({ to: me, what: 'knock' });
+  await until(() => heard.length === 1, 'a real knock');
 });
 
 test('names and relay addresses are cleaned', () => {
