@@ -642,8 +642,12 @@ function setSize(size) {
 
 // When started from the source folder, Windows has to be told which folder to open
 const startup = () => (app.isPackaged ? { args: [AT_LOGIN] } : { path: process.execPath, args: [app.getAppPath(), AT_LOGIN] });
-/** Up to 0.10.0 Windows started the app without telling it so. */
-function renewStartup() { if (app.isPackaged && process.platform === 'win32' && app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ ...startup(), openAtLogin: true }); }
+/** Up to 0.10.0 Windows started the app without telling it so. Whoever turned it off in Windows' own list keeps it off. */
+function renewStartup() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  const { openAtLogin, executableWillLaunchAtLogin } = app.getLoginItemSettings();
+  if (openAtLogin) app.setLoginItemSettings({ ...startup(), openAtLogin: true, enabled: executableWillLaunchAtLogin });
+}
 let menu = null;
 
 function buildMenu() {
