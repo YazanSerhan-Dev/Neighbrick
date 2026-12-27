@@ -18,6 +18,7 @@ const ALL = {
   tv: { tex: T('tv'), emi: [2.6, 2.6, 2.6], nee: 1 }, code: { tex: T('code'), emi: [2, 2, 2], nee: 1 }, code2: { tex: T('code2'), emi: [2, 2, 2], nee: 1 }, laptop: { tex: T('laptop'), emi: [2.4, 2.4, 2.4], nee: 1 }, city: { tex: T('city'), emi: [1.5, 1.5, 1.5] },
   poster: { c: '#ffffff', tex: T('poster'), rough: 0.6 }, poster2: { c: '#ffffff', tex: T('poster2'), rough: 0.6 }, painting: { c: '#ffffff', tex: T('painting'), rough: 0.7 }, photo: { c: '#ffffff', tex: T('photo'), rough: 0.6 }, record: { c: '#ffffff', tex: T('record'), rough: 0.25 },
   rug: { c: '#ffffff', tex: T('rug'), rough: 1, kind: 9, sheen: 0.3 },
+  starlight: { c: '#ffffff', emi: [7, 8.5, 13] }, ember: { c: '#ffffff', emi: [9, 3.2, 0.6] }, marquee: { c: '#ffffff', emi: [5, 1.6, 2.6] },
 };
 const NAMES = Object.keys(ALL);
 export const MAT = (name) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error('no material ' + name); return i; };

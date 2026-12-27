@@ -1,6 +1,7 @@
 // The other look of Neighbrick: a house where everyone on your street has a corner with their own screens,
 // and a living room they share. You see roughly what everyone is doing.
 import { kindsOf, PEOPLE, PLAIN_DESK } from '../lib/desk.js';
+import { isDone, lookOf, RARE_IDS } from '../lib/rare.js';
 import { joined, readingTime, spread, stack } from './bubbles.js';
 import { HOUSE, houseFor } from './house.js';
 import { paintScreen } from './onscreen.js';
@@ -9,7 +10,7 @@ import { createLayer, createPlayer, loadPerson } from './player.js';
 import { screenDrawer } from './screens.js';
 import { castOf, createActor, createWalkway, seatsFor, wishOf } from './stage.js';
 import { createTalk } from './talk.js';
-import { describeDesk, describeDoing } from './words.js';
+import { describeDesk, describeDoing, describePlace, describeShelf } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -64,6 +65,11 @@ function paintFree(i) {
   inside(house.corners[i], () => { if (image) ink.drawImage(image, 0, 0, room.corner.w, room.corner.h); ink.fillStyle = 'rgba(20,12,26,.62)'; ink.fillRect(0, 0, room.corner.w, room.corner.h); });
 }
 
+/** Draws some of the rare things on a shelf. The picture has a row for every state they can be in. */
+function paintShelf({ x, y, h, edges }, image, rowOf) {
+  if (image) RARE_IDS.forEach((_thing, i) => { const row = rowOf(i), w = edges[i + 1] - edges[i]; if (row >= 0) ink.drawImage(image, edges[i], row * h, w, h, x + edges[i], y, w, h); });
+}
+
 const isLit = (r) => !(r.wish === 'gone' && (!r.player || r.player.actor.away));
 const atDesk = (r) => { const at = r.player?.actor.at; return at?.place === 'corner' && ['desk', 'type'].includes(at.spot); };
 
@@ -78,8 +84,10 @@ function paintCorner(r) {
   const image = picture(`${desk.tower ? 'pc' : 'laptop'}-${lit ? '' : 'dark-'}${who.color ?? PLAIN_COLOR}`);
   if (!image) return;
   const kinds = onScreensOf(r), now = performance.now() / 1000, sharp = Math.max(1, Math.min(2.5, scale * corner.k * 1.4));
+  const things = /[1-9]/.test(who.rare ?? '') ? picture(`rare-${lit ? '' : 'dark-'}${who.color ?? PLAIN_COLOR}`) : null;
   inside(corner, () => {
     ink.drawImage(image, 0, 0, room.corner.w, room.corner.h);
+    paintShelf(room.corner.shelf, things, (i) => lookOf(who.rare, RARE_IDS[i]) - 1);
     desks.draw(ink, desk, (i, w, h) => {
       if (!lit) return null;
       const width = Math.round(w * 210 * sharp), height = Math.round(h * 210 * sharp), shows = kinds[i] ?? null;
@@ -91,6 +99,19 @@ function paintCorner(r) {
     if (!lit) { ink.fillStyle = 'rgba(14,10,38,.38)'; ink.fillRect(0, 0, room.corner.w, room.corner.h); }
   });
   r.painted = { kinds: kinds.join(), lit };
+}
+
+// The shelf in the living room shows what people in this house have finished
+const ownersOf = RARE_IDS.map(() => []);
+const shelfSpots = RARE_IDS.map(() => { const spot = document.createElement('button'); spot.type = 'button'; spot.addEventListener('click', () => window.pc.openDetails('rare')); $('shelf').append(spot); return spot; });
+function fillShelf(people) {
+  const { x, y, h, edges } = room.home.shelf, { k } = house.home;
+  RARE_IDS.forEach((thing, i) => {
+    ownersOf[i] = people.filter((who) => isDone(who.rare, thing)).map((who) => (who.own ? 'you' : who.name || 'a neighbour'));
+    const text = describePlace(thing, ownersOf[i]), spot = shelfSpots[i];
+    if (spot.title !== text) { spot.title = text; spot.setAttribute('aria-label', text); }
+    place(spot, { x: house.home.x + (x + edges[i]) * k, y: house.home.y + y * k, w: (edges[i + 1] - edges[i]) * k, h: h * k });
+  });
 }
 
 const tvCanvas = Object.assign(document.createElement('canvas'), { scale: 2 });
@@ -109,6 +130,7 @@ function paintHome() {
   clockAt = time.getMinutes();
   inside(house.home, () => {
     ink.drawImage(image, 0, 0, room.home.w, room.home.h);
+    paintShelf(room.home.shelf, ownersOf.some((names) => names.length) ? picture('rare-home') : null, (i) => (ownersOf[i].length ? 0 : -1));
     tv.lay(ink, tvCanvas, (u, v) => tv.px(u, v, 0), w, h);
     // The clock tells your own time
     const hand = (turn, long, wide) => { const [a, b] = clock.px(-Math.sin(turn) * 0.02, -Math.cos(turn) * 0.02, 0), [c, d] = clock.px(Math.sin(turn) * long, Math.cos(turn) * long, 0); ink.lineWidth = wide; ink.beginPath(); ink.moveTo(a, b); ink.lineTo(c, d); ink.stroke(); };
@@ -191,8 +213,9 @@ function sayWho(r) {
   const { who, tag } = r, name = who.own ? 'You' : who.name || 'A neighbour', doing = describeDoing(who);
   tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = doing.replace('hanging out, ', ''); // the empty chair says it too
   r.head.firstChild.textContent = name;
-  r.button.title = describeDesk(who);
-  r.button.setAttribute('aria-label', `${name}, ${doing}. ${describeDesk(who)}`);
+  const has = [describeDesk(who), describeShelf(who.rare)].filter(Boolean);
+  r.button.title = has.join('\n');
+  r.button.setAttribute('aria-label', `${name}, ${doing}. ${has.join('. ')}`);
 }
 
 function place(element, { x, y, w, h }) {
@@ -268,6 +291,7 @@ function show(next) {
   $('signs').style.top = `${(house.home.y + 8) / house.height * 100}%`; // on the ceiling of the living room
   $('house').style.setProperty('--home', `${house.home.h / HOUSE * box.w}px`);
 
+  fillShelf(people);
   $('hang').hidden = false; $('hang').textContent = data.me.hang ? 'Back to my desk' : 'Hang out'; $('hang').classList.toggle('there', data.me.hang);
   mic.show(data, residents);
   $('news').hidden = !data.news || mic.asks; $('news').textContent = data.news;

@@ -1,6 +1,7 @@
 // The living room. x goes right, y up, z towards the camera. All in metres.
 import { add, mul, norm, mm, ry, rx, rz, euler, xf, on, then, along, rbox, blend, noise, rnd, I3 } from './geo.mjs';
 import { cat } from './person.mjs';
+import { HOW_MANY, rare } from './rare.mjs';
 
 export const W = 7.4, D = 4.7, HI = 3.0, WIN = { x: -0.05, w: 2.7, y0: 0.92, y1: 2.42 };
 const at = (x, y, z, yaw = 0) => xf([x, y, z], ry(yaw));
@@ -37,6 +38,9 @@ export const hallLamp = (X) => ({ kind: 0, p: on(X, HALL), r: 0.071, e: [30, 19,
 function clock(g, X) { g.lathe({ t: on(X, [0, 0, 0.002]), R: mm(X.R, rx(Math.PI / 2)) }, [[0.158, 0], [0.16, 0.03], [0.148, 0.034], [0.146, 0.018], [0.0001, 0.018]], 'walnut', { segs: 56 }); g.lathe({ t: on(X, [0, 0, 0.0205]), R: mm(X.R, rx(Math.PI / 2)) }, [[0.146, 0], [0.0001, 0.0001]], 'paper', { color: '#f4ead6', segs: 56 }); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832, k = i % 3 ? 0.007 : 0.014; g.box(then(X, xf([Math.sin(a) * 0.122, Math.cos(a) * 0.122, 0.0215], rz(-a))), [0.0028, k, 0.0008], 'paper', { color: '#4a3a30', r: 0.0005 }); } }
 function coats(g) { const X = at(-3.54, 1.62, 0.0); g.box(then(X, xf([0, 0, 0.012])), [0.13, 0.04, 0.012], 'oak', { r: 0.004 }); for (const [x, c, l] of [[-0.07, '#4d6a55', 0.62], [0.06, '#8d4a3c', 0.5]]) { g.tube([[x, 0, 0.02], [x, -0.005, 0.06], [x, 0.02, 0.07]], 0.006, 'brass', { X }); g.sheet((u, v) => { const a = (u - 0.5) * 2.6, r = 0.03 + 0.085 * Math.min(1, v * 2.2) ** 0.6 + 0.008 * Math.sin(u * 19) * v; return [x + Math.sin(a) * r, 0.0 - v * l, 0.03 + Math.cos(a) * r * 0.75]; }, 40, 30, 'velvet', { X, color: c }); } }
 
+const SHELF = at(2.66, 1.9, 0.0), LARGE = 1.35; // so that they can be seen from the other side of the room
+/** Where the rare things stand. */
+export const shelfSpot = (i) => then(SHELF, xf([-0.66 + i * 0.33, 0.045, 0.145], I3.map((axis) => mul(axis, LARGE))));
 export const PARTS = {
   shell(g) {
     g.box(at(0, -0.05, D / 2 + 1), [W / 2 + 0.2, 0.05, D / 2 + 1.2], 'floor', { r: 0.001 });
@@ -121,15 +125,11 @@ export const PARTS = {
     for (const sx of [0.12, 0.62]) { const S = then(X, xf([sx, 0.69, 0.0])); g.box(then(S, xf([0, 0.17, 0])), [0.1, 0.17, 0.1], 'walnut', { r: 0.008 }); g.box(then(S, xf([0, 0.17, 0.1])), [0.09, 0.16, 0.003], 'black'); for (const [y, r] of [[0.115, 0.066], [0.255, 0.03]]) g.lathe(then(S, { t: [0, y, 0.103], R: along([0, 0, 1]) }), [[r * 1.12, 0], [r * 1.1, 0.006], [r, 0.004], [r * 0.45, -0.012 + 0.012], [r * 0.4, 0.004], [0.0001, 0.009]], 'rubber', { color: '#2f2f35', segs: 40 }); }
     g.box(then(X, xf([0.37, 0.83, -0.06], rx(-0.16))), [0.14, 0.14, 0.004], 'paper', { color: '#efe7d6', r: 0.001 }); g.picture(then(X, xf([0.37, 0.83, -0.0555], rx(-0.16))), 0.276, 0.276, 'record');
   },
-  shelf(g) {
-    // The rare things, each on its own small stand
-    const X = at(2.56, 1.93, 0.0), n = 5; g.box(then(X, xf([0, 0, 0.14])), [0.84, 0.016, 0.14], 'oak', { r: 0.005 }); for (const s of [-0.62, 0.62]) { g.tube([[s, -0.016, 0.02], [s, -0.17, 0.02]], 0.008, 'brass', { X }); g.tube([[s, -0.022, 0.24], [s, -0.16, 0.02]], 0.007, 'brass', { X }); }
-    const spot = (i) => then(X, xf([-0.66 + i * 0.33, 0.016, 0.145])); for (let i = 0; i < n; i++) g.lathe(spot(i), [[0.0001, 0], [0.075, 0], [0.077, 0.004], [0.075, 0.018], [0.07, 0.022], [0.0001, 0.022]], 'walnut', { segs: 40 });
-    const L = then(spot(0), xf([0, 0.022, 0])); g.lathe(L, [[0.045, 0], [0.034, 0.2]], 'paint', { segs: 40, colorAt: () => '#f1e8d8' }); for (const y of [0.035, 0.11]) g.lathe(L, [[0.0452 - y * 0.052, y], [0.0457 - (y + 0.04) * 0.056, y + 0.04]], 'paint', { color: '#b8372b' }); g.lathe(L, [[0.034, 0.2], [0.048, 0.203], [0.048, 0.21], [0.0001, 0.21]], 'black'); g.lathe(L, [[0.0001, 0.212], [0.02, 0.212], [0.02, 0.252], [0.0001, 0.252]], 'beacon', { segs: 24 }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; g.tube([[Math.cos(a) * 0.029, 0.21, Math.sin(a) * 0.029], [Math.cos(a) * 0.029, 0.257, Math.sin(a) * 0.029]], 0.0018, 'black', { X: L, segs: 6 }); } g.lathe(L, [[0.036, 0.256], [0.022, 0.278], [0.004, 0.288], [0.0001, 0.3]], 'paint', { color: '#b8372b' });
-    const A = then(spot(1), xf([0, 0.022, 0], ry(-0.28))); g.box(then(A, xf([0, 0.065, 0])), [0.05, 0.065, 0.045], 'gold', { r: 0.005 }); g.box(then(A, xf([0, 0.185, -0.012])), [0.05, 0.062, 0.033], 'gold', { r: 0.005 }); g.box(then(A, xf([0, 0.258, 0.004])), [0.05, 0.016, 0.046], 'gold', { r: 0.004 }); g.box(then(A, xf([0, 0.133, 0.026], rx(0.3))), [0.05, 0.006, 0.03], 'gold', { r: 0.003 }); g.box(then(A, xf([0, 0.188, 0.0215])), [0.038, 0.04, 0.002], 'black'); g.box(then(A, xf([0, 0.19, 0.0242])), [0.012, 0.012, 0.0006], 'led'); g.tube([[-0.02, 0.138, 0.028], [-0.022, 0.162, 0.03]], 0.0022, 'steel', { X: A }); g.ball(then(A, xf([-0.022, 0.164, 0.03])), 0.007, 'plastic', { color: '#c8372b', rings: 8, segs: 12 }); 
-    const E = then(spot(2), xf([0, 0.022, 0])); g.lathe(E, [[0.03, 0], [0.045, 0.02], [0.05, 0.026], [0.044, 0.026], [0.03, 0.012]], 'brass'); g.sdf((x, y, z) => { const t = (y - 0.095) / 0.088, r = 0.0605 * Math.sqrt(Math.max(1e-4, 1 - t * t)) * (1 - 0.16 * t), a = Math.atan2(x, z), row = Math.floor((y + 0.0) / 0.0135), fy = (y / 0.0135) - row, fa = ((a / 6.2832 * 14 + (row % 2) * 0.5) % 1 + 1) % 1 - 0.5; const d = Math.max(Math.hypot(x, z) - r, Math.abs(t) * 0.088 - 0.088) * 0.7; return d - 0.0035 * Math.max(0, 1 - fa * fa * 3.4 - (fy) * 0.9); }, [[-0.075, 0, -0.075], [0.075, 0.195, 0.075]], 0.0021, 'ceramic', { X: E, colorAt: (x, y, z) => { const k = 0.5 + 0.5 * noise(x * 30, y * 30, z * 30); return [0.02 + 0.03 * k, 0.17 + 0.16 * k, 0.12 + 0.1 * k]; } });
-    // Two empty stands under glass: not found yet
-    for (const i of [3, 4]) { const G = then(spot(i), xf([0, 0.022, 0])); g.lathe(G, [[0.062, 0], [0.062, 0.15], [0.055, 0.185], [0.036, 0.208], [0.0001, 0.216]], 'glass', { segs: 48 }); g.ball(then(G, xf([0, 0.224, 0])), 0.008, 'brass', { rings: 8, segs: 12 }); g.lathe(G, [[0.026, 0], [0.028, 0.006], [0.02, 0.01], [0.0001, 0.01]], 'brass', { segs: 24 }); }
+  shelf(g, look = 0) {
+    // The rare things that somebody in this house has finished, each on its own small stand. The other stands are under glass
+    const X = SHELF; g.box(then(X, xf([0, 0, 0.14])), [0.84, 0.016, 0.14], 'oak', { r: 0.005 }); for (const s of [-0.62, 0.62]) { g.tube([[s, -0.016, 0.02], [s, -0.17, 0.02]], 0.008, 'brass', { X }); g.tube([[s, -0.022, 0.24], [s, -0.16, 0.02]], 0.007, 'brass', { X }); }
+    for (let i = 0; i < HOW_MANY; i++) g.lathe(then(shelfSpot(i), xf([0, -0.022, 0])), [[0.0001, 0], [0.075, 0], [0.077, 0.004], [0.075, 0.018], [0.07, 0.022], [0.0001, 0.022]], 'walnut', { segs: 40 });
+    for (let i = 0; i < HOW_MANY; i++) { const G = shelfSpot(i); if (look) { rare(g, G, i, look); continue; } g.lathe(G, [[0.062, 0], [0.062, 0.15], [0.055, 0.185], [0.036, 0.208], [0.0001, 0.216]], 'glass', { segs: 48 }); g.ball(then(G, xf([0, 0.224, 0])), 0.008, 'brass', { rings: 8, segs: 12 }); g.lathe(G, [[0.026, 0], [0.028, 0.006], [0.02, 0.01], [0.0001, 0.01]], 'brass', { segs: 24 }); }
     frame(g, at(1.78, 1.47, 0), 0.0001, 0.0001, 'poster'); frame(g, at(3.12, 1.46, 0), 0.36, 0.5, 'poster'); frame(g, at(2.0, 1.46, 0), 0.3, 0.4, 'poster2'); frame(g, at(2.56, 1.42, 0), 0.42, 0.3, 'photo', 'oak');
   },
   plants(g) {

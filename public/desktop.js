@@ -18,6 +18,7 @@ window.pc.onShown((data) => {
     visits: data.visits,
     events: data.events,
     trips: data.trips,
+    rare: data.shelf,
   });
   news.hidden = !data.news;
   if (data.news) { news.textContent = data.news; hangAbove(news, scene.home()); }

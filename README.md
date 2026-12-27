@@ -83,7 +83,7 @@ Neighbrick has a second look. Right-click your building and choose **Look**, the
 **Room**. You get a window with a house that is cut open: a corner for everyone on your
 street, and a living room below that you share.
 
-![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Small microphones next to the names say who can be heard, and the name of whoever talks is lit. Speech bubbles hang above three of them](docs/room.webp)
+![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Small microphones next to the names say who can be heard, and the name of whoever talks is lit. Speech bubbles hang above three of them. Shelves on the walls hold rare things, like a small lighthouse and a golden arcade machine](docs/room.webp)
 
 Your corner has the screens you really have. Three screens on your desk are three screens
 in the room, in the same order, turned the same way and about as big. A laptop is a laptop.
@@ -181,6 +181,27 @@ them off yourself, choose where they go next, or have them stay home until you s
 The clock keeps running while your PC is off, but they only come home when you are
 there to see it. Friends can visit your museum if you tick that box.
 
+## Rare things
+
+Five things can't be found by luck. You get them by keeping at it, and they take weeks:
+
+<img src="public/room/rare.webp" width="480" alt="A cabinet with the five rare things in every state: a lighthouse that starts as a stump, an arcade machine that goes from raw wood to gold, a star machine, a dragon that hatches from an egg, and a bell made of two halves">
+
+| Rare thing | What you have to do |
+| --- | --- |
+| Lighthouse | Bring home everything from the sea, send your residents back for five broken pieces, then repair it in 10 calm hours |
+| Golden arcade machine | Play for 100 hours. Every 25 hours, another part gets built |
+| Star machine | Bring home the northern lights, the hourglass and the fallen star, then code, write, draw or let your PC work hard for 30 hours |
+| Dragon | Bring home everything from the place that isn't on the map, and be at your PC on 30 different days until the egg hatches |
+| Twin bell | You find one half in the empty city and a friend finds the other. Then hang out together for 5 hours |
+
+**Rare** shows how far you are. One day counts for only two or three hours, so sitting up
+all night doesn't help, and a day off takes nothing away.
+
+Whatever you have so far stands on the shelf in your corner of the room. A finished thing
+also gets a place on the shelf in the living room, and one on your roof or in front of your
+door. The bell rings when a friend who has it too comes online, and you see a sign.
+
 ## When something is wrong
 
 Trouble with your PC happens at your building too. Point at it to see what is going
@@ -254,6 +275,9 @@ systems yet.
 - The floors and parts say something about you. Friends can work out roughly how many
   hours you have spent at the PC, and that you play games or stay up late. The exact
   hours are never sent, and you can take a part down under **Building**.
+- Friends also see your rare things and how far they are built, like an arcade machine that is
+  half done after 50 hours of games. The hours themselves are never sent, and you can take
+  each thing down under **Rare**.
 - An open room shows friends what kind of apps you use and, by its size, roughly how
   much. They don't see when you are in it, and nothing tells them about closed rooms.
 - Friends see your screens and what kind of app you use only after you turn on **Show my
@@ -295,9 +319,10 @@ systems yet.
   You see their names in the window, and the app forgets them when you close it.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
   hours, some of them per room ([`lib/life.js`](lib/life.js)), the trips and what they
-  brought home ([`lib/trips.js`](lib/trips.js)), and, encrypted by Windows, your
-  street with what was said in the last seven days, at most 200 lines. The only other dates
-  in there are the day your building started, when your residents leave and come back, and
+  brought home ([`lib/trips.js`](lib/trips.js)), how far you are with the rare things
+  ([`lib/rare.js`](lib/rare.js)), and, encrypted by Windows, your street with what was said in
+  the last seven days, at most 200 lines. The only other dates in there are the day your
+  building started, the last day you used it, when your residents leave and come back, and
   when your neighbours last sent something. Leaving the street deletes the chat from your PC, but
   not from your friends' PCs.
 

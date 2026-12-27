@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('pc', {
   openDetails: (at) => ipcRenderer.send('open-details', at),
   onLookAt: (listener) => { ipcRenderer.on('look-at', (_event, at) => listener(at)); },
   shareRoom: (name, on) => ipcRenderer.send('share-room', name, on),
+  showRare: (thing, on) => ipcRenderer.send('show-rare', thing, on),
   tripTo: (place) => ipcRenderer.send('trip-to', place),
   leaveNow: () => ipcRenderer.send('trip-leave'),
   tripsAlone: (on) => ipcRenderer.send('trips-alone', on),

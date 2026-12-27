@@ -6,6 +6,8 @@ import { createInside, insideSize, WIDE } from './inside.js';
 import { createPeople, doorsOf, groundAt } from './people.js';
 import { lookOf } from './residents.js';
 import { createRoad, ROAD_VIEW } from './road.js';
+import { aboveRoof, drawRare, lightRare } from './trophies.js';
+import { NO_RARE } from '../lib/rare.js';
 import { cleanRooms } from '../lib/rooms.js';
 import { cleanFinds, NO_FINDS, stageOf } from '../lib/trips.js';
 
@@ -177,7 +179,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     return {
       id, seed, look, name: '', side: 'corner', da: 0, db: 0,
       mood: 'calm', floors: 5, shownFloors: 5, cpu: 0, memory: 30, parts: NO_PARTS,
-      rooms: cleanRooms(), room: null, music: false, finds: NO_FINDS, crew: seed, away: [],
+      rooms: cleanRooms(), room: null, music: false, finds: NO_FINDS, rare: NO_RARE, crew: seed, away: [],
       body: layer(), front: layer(), smoke: [], smokeDue: 0, sleepers: [], sleepDue: 0,
     };
   }
@@ -437,6 +439,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     if (house.parts.cafe) drawCafe(q, house);
     if (house.parts.arcade) drawSign(q, false);
     if (house.parts.arcade > 1) drawInvader(q, roof, false);
+    drawRare(q, house, roof);
 
     // Trees and street lamps, back to front
     for (const [a, b, size] of treesFor(house)) {
@@ -608,6 +611,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       if (!powerCut && house.mood === 'gaming' && house.parts.arcade) drawSign(p, true);
       if (!powerCut && house.mood === 'gaming' && house.parts.arcade > 1) drawInvader(p, roof, true, !reducedMotion && Math.floor(time / 700) % 2 === 1);
       if (!powerCut && house.mood !== 'off' && dark && house.parts.cafe > 1) drawMoon(p, true);
+      lightRare(p, house, roof, { time, dark, still: reducedMotion });
       drawGifts(house);
       if (!powerCut && dark) for (const [a, b] of lampsFor(house)) p.dot(a, b, 20, 5, 2, '#fff0b8');
     }
@@ -925,7 +929,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       }
       const [cpu, memory] = GUESS[n.mood];
       if (n.color !== null) house.look = LOOKS[n.color];
-      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory, rooms: cleanRooms(n.rooms), finds: cleanFinds(n.finds), room: n.mood === 'gaming' && n.rooms?.arcade ? 'arcade' : null }, placeFor(i));
+      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory, rare: n.rare ?? NO_RARE, rooms: cleanRooms(n.rooms), finds: cleanFinds(n.finds), room: n.mood === 'gaming' && n.rooms?.arcade ? 'arcade' : null }, placeFor(i));
     });
     // Someone with an older version doesn't say which colour they have, so give them a free one
     const free = new Set(LOOKS.filter((look) => ![own, ...neighbours].some((h) => h.look === look)));
@@ -940,13 +944,13 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   requestAnimationFrame(frame);
 
   return {
-    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, rooms, room = null, music = false, finds, trips = null, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
+    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, rooms, room = null, music = false, finds, rare = NO_RARE, trips = null, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
       const before = extent();
       const looks = () => JSON.stringify([own.mood, Object.values(events.now).map((e) => [e.kind, e.level]), neighbours.map((h) => [h.id, h.mood])]);
-      const built = () => JSON.stringify([own, ...neighbours].map((h) => [h.parts, h.look, h.seed]));
+      const built = () => JSON.stringify([own, ...neighbours].map((h) => [h.parts, h.look, h.seed, h.rare]));
       const looked = looks(), was = built();
       trip = trips?.trip ?? null;
-      Object.assign(own, { mood, floors, parts, cpu, memory, rooms: cleanRooms(rooms), room, music, finds: cleanFinds(finds), crew: trips?.crew ?? 0, away: trip?.who ?? [], look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
+      Object.assign(own, { mood, floors, parts, rare, cpu, memory, rooms: cleanRooms(rooms), room, music, finds: cleanFinds(finds), crew: trips?.crew ?? 0, away: trip?.who ?? [], look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
       network = traffic;
       events.set(happening);
       if (trip) playTour(trip.left, trip.who); else if (trips?.home) playTour(trips.home.at, trips.home.who, trips.home.find);
@@ -1002,7 +1006,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       own: house === own, id: house.id, name: house.name, mood: house.mood, floors: house.floors,
       // Where a label can hang: just above the roof
       x: box.left + (ox + house.da - house.db) / W * box.width,
-      y: box.top + (oy + (house.da + house.db) / 2 - roof.top - 30) / H * box.height,
+      y: box.top + (oy + (house.da + house.db) / 2 - roof.top - 30 - aboveRoof(house)) / H * box.height,
     };
   }
 }

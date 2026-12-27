@@ -5,8 +5,10 @@ import { EXAMPLE_EVENTS } from '../lib/events.js';
 import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { exampleRooms, onlyOpen, ROOM_AT, ROOMS, roomsGrown } from '../lib/rooms.js';
+import { exampleRare, withoutRare } from '../lib/rare.js';
+import { createRareList } from './rare.js';
 import { ALL_FINDS, allFound, exampleFinds, foundAt, NO_FINDS, PACKING_MS, PLACE_IDS, PLACES, stageOf } from '../lib/trips.js';
-import { bothNames, COLOR_NAMES, describe, describeDesk, describeDoing, describeEvent, diaryOf, EVENT_ADVICE, EVENT_NAMES, FIND_WORDS, PART_NAMES, PLACE_NAMES, placeTitle, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
+import { bothNames, COLOR_NAMES, describe, describeDesk, describeDoing, describeEvent, describeShelf, diaryOf, EVENT_ADVICE, EVENT_NAMES, FIND_WORDS, PART_NAMES, PLACE_NAMES, placeTitle, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,7 +59,7 @@ function example() {
   if (choice === 'live') return null;
   const hours = exampleHours($('weeks').valueAsNumber);
   const room = { calm: 'library', busy: 'lab', gaming: 'arcade', asleep: null }[choice];
-  return { private: EXAMPLES[choice], rooms: roomsGrown(exampleRooms($('weeks').valueAsNumber)), room, music: choice === 'calm', finds: exampleFinds($('weeks').valueAsNumber), life: { hours, hidden: [], open: live?.life.open ?? [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
+  return { private: EXAMPLES[choice], rooms: roomsGrown(exampleRooms($('weeks').valueAsNumber)), room, music: choice === 'calm', finds: exampleFinds($('weeks').valueAsNumber), shelf: exampleRare($('weeks').valueAsNumber), life: { hours, hidden: [], open: live?.life.open ?? [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
 }
 
 function setText(id, text) {
@@ -120,7 +122,7 @@ function show() {
   const shown = example(), isLive = shown === null;
   $('weeks-row').hidden = isLive;
   setText('weeks-out', $('weeks').value);
-  if (live) { showBuilding(live.life, live.public.color); showRooms(live.life, live, shown); showTrips(live.trips, live.life.open); }
+  if (live) { showBuilding(live.life, live.public.color); showRooms(live.life, live, shown); showTrips(live.trips, live.life.open); showRare(live.rare); }
   const data = shown ?? live;
   if (!data) return;
 
@@ -139,12 +141,13 @@ function show() {
   setText('cars', networkBytesPerSecond > 3000 ? 'cars' : 'empty street');
   setText('floors', `${floors} floors`);
   const finds = data.finds ?? data.trips.finds;
-  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open), finds: data.life.open.includes('museum') ? finds : NO_FINDS };
+  const shelf = data.shelf ?? withoutRare(live.rare.code, live.rare.hidden);
+  const seen = street.active && isLive && street.seen ? street.seen : { rare: shelf, mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open), finds: data.life.open.includes('museum') ? finds : NO_FINDS };
   const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen), ...(seen.desk ? [describeDesk({ own: true, desk: seen.desk, shows: seen.shows }).replace('Your real desk: ', '')] : []), ...(seen.doing && seen.mood !== 'asleep' ? [describeDoing(seen)] : [])].join(', ')}”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...[describeShelf(seen.rare).replace('On the shelf: ', '')].filter(Boolean), ...openRooms(seen), ...(seen.desk ? [describeDesk({ own: true, desk: seen.desk, shows: seen.shows }).replace('Your real desk: ', '')] : []), ...(seen.doing && seen.mood !== 'asleep' ? [describeDoing(seen)] : [])].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
-  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, finds, trips: live?.trips, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
+  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, finds, rare: shelf, trips: live?.trips, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');
   scene.enter(lookingAt());
 }
@@ -213,7 +216,7 @@ const placeRows = Object.fromEntries([null, ...PLACE_IDS].map((place) => {
 }));
 
 /** What is known about a place: what they found there, or what it takes to get there. */
-function aboutPlace(place, { finds, done, open }) {
+function aboutPlace(place, { finds, done, open }, { at, steps }) {
   const found = foundAt(finds, place).map((find) => FIND_WORDS[find][0]), left = PLACES[place].finds.length - found.length;
   if (!open.includes(place)) {
     const more = PLACES[place].after - done;
@@ -221,7 +224,7 @@ function aboutPlace(place, { finds, done, open }) {
   }
   if (!found.length) return 'Nobody has been there yet.';
   const list = found.join(', ');
-  return `${list[0].toUpperCase()}${list.slice(1)}. ${left ? `${left} more to find.` : 'That’s everything.'}`;
+  return `${list[0].toUpperCase()}${list.slice(1)}. ${left ? `${left} more to find.` : place === 'sea' && at === 1 ? `And ${steps[1].most - steps[1].have} pieces of a lighthouse are still out there.` : 'That’s everything.'}`;
 }
 
 /** The "Trips" tab: where they are and what they wrote, or where to go next. */
@@ -250,7 +253,7 @@ function showTrips(trips, open) {
     choice.checked = (trips.wish ?? null) === place;
     row.firstChild.classList.toggle('plainly', choice.hidden);
     row.classList.toggle('closed', !reachable);
-    const length = place ? `${roughly(PLACES[place].hours * 3_600_000)}` : '', about = place ? aboutPlace(place, trips) : '';
+    const length = place ? `${roughly(PLACES[place].hours * 3_600_000)}` : '', about = place ? aboutPlace(place, trips, live.rare.things.lighthouse) : '';
     if (far.textContent !== length) far.textContent = length;
     if (there.textContent !== about) there.textContent = about;
   }
@@ -268,6 +271,8 @@ $('leave-now').addEventListener('click', () => window.pc.leaveNow());
 $('trips-alone').addEventListener('change', () => { window.pc.tripsAlone($('trips-alone').checked); $('trips-alone').blur(); });
 $('open-museum').addEventListener('change', () => window.pc.shareRoom('museum', $('open-museum').checked));
 $('to-museum').addEventListener('click', () => goInside(null));
+
+const showRare = createRareList($('rare-list'), $('rare-title'), (thing, on) => window.pc.showRare(thing, on));
 
 /** What the picture shows: rooms, the residents on their trip, or the street. */
 function lookingAt() {
@@ -356,7 +361,7 @@ $('scene').addEventListener('pointerleave', () => label(null));
 
 function showTab() {
   const tab = document.querySelector('input[name=tab]:checked').value;
-  for (const name of ['pc', 'building', 'rooms', 'trips', 'street']) $(name).hidden = tab !== name;
+  for (const name of ['pc', 'building', 'rooms', 'trips', 'rare', 'street']) $(name).hidden = tab !== name;
   if (tab !== 'rooms') { inside = undefined; document.querySelector('input[name=ahead][value="0"]').checked = true; } else if (inside === undefined) inside = null;
   label(null);
   $('scene').classList.remove('over');
@@ -377,7 +382,7 @@ function goInside(id) {
 }
 window.pc.onLookAt((at) => {
   if (at === 'event') openTab('pc');
-  else if (at === 'street') openTab('street');
+  else if (at === 'street' || at === 'rare') openTab(at);
   else if (at === 'inside') goInside(null);
   else if (street.neighbours.some((n) => n.id === at)) goInside(at);
 });

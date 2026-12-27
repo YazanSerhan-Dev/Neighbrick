@@ -1,4 +1,5 @@
 import { kindsOf } from '../lib/desk.js';
+import { lookOf, RARE_IDS } from '../lib/rare.js';
 import { stageOf } from '../lib/trips.js';
 
 const DOING = {
@@ -134,12 +135,58 @@ export function describeTrip({ trip: { to, who, left, back }, crew }, now = Date
 }
 
 /** The signs above the roof. */
-export function tripNews({ kind, to, who, find }, crew) {
+export function tripNews({ kind, to, who, find }, crew, piece = null) {
   if (kind === 'map') return `New on the map: ${PLACE_NAMES[to]}`;
   const names = bothNames(crew, who);
   if (kind === 'packing') return `${names} are packing for a trip`;
   if (kind === 'left') return `${names} left for ${PLACE_NAMES[to]}`;
+  if (piece) return `${names} are back, with a piece of a lighthouse (${piece.have} of ${piece.most})`;
   return find ? `${names} are back, with ${FIND_WORDS[find][0]}` : `${names} are back from ${PLACE_NAMES[to]}`;
+}
+
+// Rare things ------------------------------------------------------------------
+
+export const RARE_NAMES = { lighthouse: 'Lighthouse', arcade: 'Golden arcade machine', star: 'Star machine', dragon: 'Dragon', bell: 'Twin bell' };
+export const RARE_STEPS = {
+  lighthouse: ['Bring home everything from the sea', 'Send them to the sea again, for the broken pieces', 'Repair it, in calm hours at the PC'],
+  arcade: ['Play games. Every 25 hours, another part gets built'],
+  star: ['Bring home the northern lights, the hourglass and the fallen star', 'Build it: code, write or draw, or let your PC work hard'],
+  dragon: ['Bring home everything from the place that isn’t on the map', 'Keep the egg warm: be at the PC on 30 different days'],
+  bell: ['Bring home everything from the empty city, and half a bell', 'A friend on your street finds the other half', 'Hang out together in the living room'],
+};
+const RARE_NEWS = {
+  lighthouse: ['Those are pieces of a lighthouse', 'All pieces are there. Now the lighthouse needs calm hours', 'The lighthouse shines!'],
+  arcade: ['The golden arcade machine is a quarter done', 'The golden arcade machine is half done', 'The arcade machine only needs its gold', 'The golden arcade machine is finished!'],
+  star: ['Now the star machine can be built', 'The star machine is half done', 'The star machine runs!'],
+  dragon: ['There was an egg in the van. It’s warm', 'Something moves inside the egg', 'The egg hatched. You have a dragon!'],
+  bell: ['Half a bell was in the van. A friend has to find the other half', 'The twin bell is whole!'],
+};
+/** What stands on somebody's shelf. */
+const RARE_LOOKS = {
+  lighthouse: ['pieces of a lighthouse', 'a lighthouse without light', 'a lighthouse'],
+  arcade: ['the start of an arcade machine', 'an unpainted arcade machine', 'an arcade machine without gold', 'a golden arcade machine'],
+  star: ['the parts of a star machine', 'half a star machine', 'a star machine'], dragon: ['a dragon egg', 'a cracked dragon egg', 'a dragon'], bell: ['half a bell', 'the twin bell'],
+};
+export function rareNews({ kind, name, thing, look }) {
+  const who = name || 'A neighbour';
+  if (kind === 'rare') return RARE_NEWS[thing][look - 1];
+  if (kind === 'ring') return `The twin bell rings: ${who} is here`;
+  return { lighthouse: `${who}’s lighthouse shines`, dragon: `${who} has a dragon now` }[thing] ?? `${who} finished the ${RARE_NAMES[thing].toLowerCase()}`;
+}
+export function describeShelf(code) {
+  const all = RARE_IDS.filter((thing) => lookOf(code, thing)).map((thing) => RARE_LOOKS[thing][lookOf(code, thing) - 1]);
+  return all.length ? `On the shelf: ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`}` : '';
+}
+/** For the shelf in the living room: whose it is, or that the place is still free. */
+export function describePlace(thing, names) {
+  if (!names.length) return `${RARE_NAMES[thing]}: nobody here has it yet`;
+  return `${RARE_NAMES[thing]}: ${names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}`;
+}
+/** "2 of 5 pieces", "12.5 of 100 hours". */
+export function howFar(kind, have, most, enough) {
+  const n = ['calm', 'gaming', 'work', 'together'].includes(kind) ? Math.floor(have * 10 + 1e-6) / 10 : Math.floor(have);
+  const unit = { find: '', pieces: ' pieces', days: ' days', friend: '' }[kind] ?? ' hours';
+  return kind === 'friend' ? 'Not yet' : `${n} of ${most}${unit}${enough ? '. That’s all that counts for today' : ''}`;
 }
 
 /** Someone came to your door. */

@@ -1,11 +1,14 @@
 // Somebody's own corner of the house. Their screens are not in here: the app draws the ones they really have.
 import { add, ry, rx, xf, on, then, ell, rbox, blend, rnd, I3 } from './geo.mjs';
+import { HOW_MANY, rare } from './rare.mjs';
 import { doorway, hallLamp, book, mug, frame, plantLeaf, GREENS } from './home.mjs';
 const at = (x, y, z, yaw = 0) => xf([x, y, z], ry(yaw));
 export const CW = 2.8, CD = 2.7, CH = 2.5, CWIN = { x: 0.72, w: 0.74, y0: 1.02, y1: 1.98 }, CDOOR = { z: 1.42, w: 0.8, h: 2.02 };
 export const CDESK = at(-0.62, 0, 0.86, 0.96), CLOBE = [0.3, 2.2, 1.1], CDOORX = then(xf([CW / 2, 0, CDOOR.z]), xf([0, 0, 0], ry(-Math.PI / 2)));
 export const camera = { pos: [0.55, 1.78, 8.3], look: [0.03, 1.13, 0.9], fov: 21.6 };
-const LAMP2 = at(0.42, 0.662, 0.15);
+const LAMP2 = at(0.42, 0.662, 0.15), SHELF = at(-0.6, 1.86, 0);
+/** Where the rare things stand. */
+export const shelfSpot = (i) => then(SHELF, xf([-0.36 + i * 0.19, 0.014, 0.115]));
 
 export const PARTS = {
   shell(g) {
@@ -38,11 +41,15 @@ export const PARTS = {
     const C = then(CDESK, xf([0.0, 0, 0.7], ry(Math.PI))), f = blend([rbox([0, 0.45, 0], [0.235, 0.04, 0.225], 0.038, I3, 0.01, 0.012)]); g.sdf(f, [[-0.3, 0.38, -0.3], [0.3, 0.53, 0.3]], 0.0085, 'cloth', { X: C, color: '#565b68' }); const b = blend([rbox([0, 0.74, -0.275], [0.205, 0.17, 0.026], 0.026, rx(-0.1))]); g.sdf(b, [[-0.27, 0.5, -0.38], [0.27, 0.98, -0.16]], 0.0085, 'cloth', { X: C, color: '#565b68' });
     g.tube([[0, 0.42, 0], [0, 0.1, 0]], 0.024, 'steel', { X: C }); g.tube([[0, 0.42, -0.1], [0, 0.42, -0.27], [0, 0.6, -0.31]], 0.014, 'steel', { X: C }); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 0.3; g.tube([[0, 0.11, 0], [Math.cos(a) * 0.27, 0.07, Math.sin(a) * 0.27]], (t) => 0.02 - 0.008 * t, 'black', { X: C }); g.ball(then(C, xf([Math.cos(a) * 0.27, 0.03, Math.sin(a) * 0.27])), 0.03, 'black', { rings: 10, segs: 14 }); }
   },
+  /** A long shelf over the desk, for rare things. At first there are only some books and a plant on it. */
+  shelf(g, look = 0) {
+    const S = SHELF; g.box(then(S, xf([0, 0, 0.11])), [0.68, 0.014, 0.11], 'oak', { r: 0.005 }); for (const s of [-0.5, 0.36]) { g.tube([[s, -0.014, 0.02], [s, -0.14, 0.02]], 0.007, 'brass', { X: S }); g.tube([[s, -0.02, 0.19], [s, -0.13, 0.02]], 0.006, 'brass', { X: S }); }
+    let bx = -0.66; for (let i = 0; i < 6; i++) { const w = 0.02 + rnd(i, 21) * 0.014; book(g, then(S, xf([bx, 0.014, 0.1])), w, 0.17 + rnd(i, 22) * 0.05, 0.13, ['#a8483a', '#e3d6bd', '#33506b', '#c9963f', '#3f6b45', '#6f4f86'][i]); bx += w; }
+    const P = then(S, xf([0.6, 0.014, 0.1])); g.lathe(P, [[0.0001, 0], [0.036, 0], [0.045, 0.072], [0.04, 0.072], [0.0001, 0.063]], 'ceramic', { color: '#efe6d6' }); for (let i = 0; i < 20; i++) { const a = i * 2.4; plantLeaf(g, on(P, [0, 0.067, 0]), [Math.cos(a), 0.6 - (i % 4) * 0.2, Math.sin(a) * 0.7 + 0.25], 0.1 + rnd(i, 31) * 0.07, 0.016, GREENS[i % 4], 1.2); }
+    if (look) for (let i = 0; i < HOW_MANY; i++) rare(g, shelfSpot(i), i, look);
+  },
   things(g) {
-    // A shelf over the desk, still mostly empty, and a low bookcase under the window
-    const S = at(-0.72, 1.86, 0); g.box(then(S, xf([0, 0, 0.11])), [0.5, 0.014, 0.11], 'oak', { r: 0.005 }); for (const s of [-0.36, 0.36]) { g.tube([[s, -0.014, 0.02], [s, -0.14, 0.02]], 0.007, 'brass', { X: S }); g.tube([[s, -0.02, 0.19], [s, -0.13, 0.02]], 0.006, 'brass', { X: S }); }
-    let bx = -0.44; for (let i = 0; i < 6; i++) { const w = 0.022 + rnd(i, 21) * 0.018; book(g, then(S, xf([bx, 0.014, 0.1])), w, 0.17 + rnd(i, 22) * 0.05, 0.13, ['#a8483a', '#e3d6bd', '#33506b', '#c9963f', '#3f6b45', '#6f4f86'][i]); bx += w; }
-    const P = then(S, xf([0.32, 0.014, 0.1])); g.lathe(P, [[0.0001, 0], [0.04, 0], [0.05, 0.08], [0.044, 0.08], [0.0001, 0.07]], 'ceramic', { color: '#efe6d6' }); for (let i = 0; i < 22; i++) { const a = i * 2.4; plantLeaf(g, on(P, [0, 0.075, 0]), [Math.cos(a), 0.5 - (i % 4) * 0.2, Math.sin(a) * 0.7 + 0.25], 0.13 + rnd(i, 31) * 0.1, 0.018, GREENS[i % 4], 1.3); }
+    // A low bookcase under the window
     const B = at(0.74, 0, 0.17); for (const [x, y, a, b] of [[0, 0.65, 0.42, 0.011], [0, 0.071, 0.42, 0.011], [-0.409, 0.36, 0.011, 0.28], [0.409, 0.36, 0.011, 0.28], [0, 0.36, 0.4, 0.008]]) g.box(then(B, xf([x, y, 0])), [a, b, 0.16], 'walnut', { r: 0.004 }); g.box(then(B, xf([0, 0.36, -0.15])), [0.4, 0.28, 0.006], 'walnut'); for (const x of [-0.37, 0.37]) for (const z of [-0.11, 0.11]) g.lathe(then(B, xf([x, 0, z])), [[0.0001, 0], [0.011, 0], [0.017, 0.062]], 'brass', { segs: 12 });
     for (const y of [0.083, 0.369]) { let x = -0.385; for (let i = 0; x < (y < 0.2 ? 0.2 : 0.02); i++) { const w = 0.014 + rnd(i, y * 50) * 0.022, h = 0.17 + rnd(i, y * 70) * 0.06; book(g, then(B, xf([x, y, 0.045])), w, h, 0.17, ['#b8452f', '#e2d3b0', '#2f5f63', '#39415a', '#d79b3a', '#6f4f86', '#efe7d6', '#3f6b45', '#c97d8a'][Math.floor(rnd(i, y * 90) * 9)]); x += w; } }
     g.box(then(B, xf([0.23, 0.435, 0.03])), [0.12, 0.065, 0.1], 'cloth', { color: '#c98a5a', r: 0.02 }); g.ball(then(B, xf([0.31, 0.156, 0.05])), 0.072, 'ceramic', { color: '#d8cbb5' });

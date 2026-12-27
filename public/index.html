@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
 <title>Neighbrick</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,6 +20,7 @@
     <label><input type="radio" name="tab" value="building"><span>Building</span></label>
     <label><input type="radio" name="tab" value="rooms"><span>Rooms</span></label>
     <label><input type="radio" name="tab" value="trips"><span>Trips</span></label>
+    <label><input type="radio" name="tab" value="rare"><span>Rare</span></label>
     <label><input type="radio" name="tab" value="street"><span>Street</span></label>
   </fieldset>
 
@@ -106,6 +107,13 @@
     <button type="button" class="plain" id="to-museum">Go to the museum</button>
     <label class="check" id="open-museum-row"><input type="checkbox" id="open-museum"> Friends can visit the museum</label>
     <p class="small">Two of your residents take the van and bring something home. The clock keeps running while your PC is off, but they only come home when you’re there to see it.</p>
+  </section>
+
+  <section id="rare" hidden>
+    <h1 id="rare-title">Rare things</h1>
+    <p>Nobody finds these by luck. Each takes weeks, one step after the other.</p>
+    <ul id="rare-list"></ul>
+    <p class="small">They stand on your shelf in the room, also while you’re still at it. A finished one is on the shelf in the living room too, and at your building. Friends see what you show, never your hours. One day counts for only two or three hours, so sitting up all night doesn’t help, and a day off takes nothing away.</p>
   </section>
 
   <section id="street" hidden>

@@ -1,8 +1,8 @@
 // Packs the rendered movements and places into the files that the app plays.  node ../pack.mjs [quality, less is better] [people, like 0,1,2] [output folder]
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { NAMES, clipOf, framesOf, poseAt } from './motion.mjs'; import { SETS } from './sets.mjs'; import { lens } from './rects.mjs'; import { LOOKS, TV, DOOR } from './home.mjs'; import { CDESK } from './corner.mjs';
+import { NAMES, clipOf, framesOf, poseAt } from './motion.mjs'; import { SETS } from './sets.mjs'; import { lens } from './rects.mjs'; import * as home from './home.mjs'; import * as corner from './corner.mjs'; import { HOW_MANY, MOST_LOOKS } from './rare.mjs';
 import { add, sub, rot, on, norm, cross, dot, euler, mm, then, xf } from './geo.mjs';
-const FF = process.env.FFMPEG ?? 'ffmpeg', crf = process.argv[2] ?? '28', people = Object.keys(LOOKS), who = process.argv[3] ? process.argv[3].split(',').map(Number) : people.map((_p, i) => i), OUT = process.argv[4] ?? '../../public/room', rects = JSON.parse(fs.readFileSync('rects.json', 'utf8')), fileOf = (n) => n.replace('/', '_').replace('>', '-').replace('!', 'x');
+const { LOOKS, TV, DOOR } = home, { CDESK } = corner, FF = process.env.FFMPEG ?? 'ffmpeg', crf = process.argv[2] ?? '28', people = Object.keys(LOOKS), who = process.argv[3] ? process.argv[3].split(',').map(Number) : people.map((_p, i) => i), OUT = process.argv[4] ?? '../../public/room', rects = JSON.parse(fs.readFileSync('rects.json', 'utf8')), fileOf = (n) => n.replace('/', '_').replace('>', '-').replace('!', 'x');
 fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync('coded', { recursive: true });
 const run = (a) => new Promise((ok, no) => { const p = spawn(FF, ['-y', '-hide_banner', '-loglevel', 'error', ...a], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, SVT_LOG: '1' } }); p.on('error', no); p.on('close', (c) => (c ? no(new Error(`ffmpeg ${c}`)) : ok())); });
 const pool = async (list, n, f) => { const it = list[Symbol.iterator](); await Promise.all(Array.from({ length: n }, async () => { for (const v of it) await f(v); })); };
@@ -37,6 +37,21 @@ for (const i of who) {
 const still = (from, to) => run(['-i', from, '-c:v', 'libwebp', '-quality', '92', '-pix_fmt', 'yuv420p', path.join(OUT, to)]);
 await pool([['room-home.png', 'home.webp'], ...['pc', 'laptop'].flatMap((k) => ['', 'dark-'].flatMap((d) => [0, 1, 2, 3, 4, 5, 6].map((c) => [`walls/${k}-${d}${c}.png`, `${k}-${d}${c}.webp`])))], 8, ([a, b]) => still(a, b));
 
+// ---- the rare things: the part of the shelf with things on it, one row for every state they can be in
+/** That part of the picture, and where one thing ends and the next begins. */
+function shelfOf(set, { shelfSpot }) {
+  const px = lens(set), middle = (i) => px(on(shelfSpot(i), [0, 0, 0.02]))[0], step = middle(1) - middle(0), edges = Array.from({ length: HOW_MANY + 1 }, (_, i) => Math.round(middle(0) + (i - 0.5) * step)), y = [px(on(shelfSpot(0), [0, 0.3, 0]))[1], px(on(shelfSpot(0), [0, -0.012, 0.09]))[1]];
+  const x0 = Math.floor(edges[0] / 2) * 2, y0 = Math.floor(y[0] / 2) * 2, w = Math.ceil((edges.at(-1) - x0) / 2) * 2, h = Math.ceil((y[1] - y0) / 2) * 2; return { x: x0, y: y0, w, h, edges: edges.map((e) => e - x0) };
+}
+const shelves = { home: shelfOf('home', home), corner: shelfOf('corner', corner) };
+/** Only what differs from the empty shelf is kept, or everything would bring along the light of the things beside it. */
+async function rows(set, empty, full, to) {
+  const { W } = SETS[set], { x, y, w, h } = shelves[set], base = fs.readFileSync(`${empty}.rgb`), out = Buffer.alloc(w * h * full.length * 4);
+  full.forEach((name, row) => { const now = fs.readFileSync(`${name}.rgb`); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = ((row * h + j) * w + i) * 4, p = ((y + j) * W + x + i) * 3; let d = 0; for (let k = 0; k < 3; k++) { out[o + k] = now[p + k]; d = Math.max(d, Math.abs(now[p + k] - base[p + k])); } const t = Math.max(0, Math.min(1, (d - 9) / 14)); out[o + 3] = Math.round(255 * t * t * (3 - 2 * t)); } });
+  await pipe(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h * full.length}`, '-i', '-', '-c:v', 'libwebp', '-quality', '92', '-pix_fmt', 'yuva420p', path.join(OUT, to)], out);
+}
+await pool([['home', 'room-home', ['room-home-rare'], 'rare-home.webp'], ...['', 'dark-'].flatMap((d) => [0, 1, 2, 3, 4, 5, 6].map((c) => ['corner', `walls/laptop-${d}${c}`, Array.from({ length: MOST_LOOKS }, (_, i) => `walls/rare-${d}${c}-${i + 1}`), `rare-${d}${c}.webp`]))], 8, (args) => rows(...args)); await still('cabinet.png', 'rare.webp');
+
 // ---- where everything is
 /** Turns a point on a thing into a point on the picture: three rows of four numbers. */
 function table(set, X) { const { W, H, cam } = SETS[set], f = norm(sub(cam.look, cam.pos)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), k = W / 2 / Math.tan(cam.fov * Math.PI / 360), o = sub(on(X, [0, 0, 0]), cam.pos), ax = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((a) => sub(on(X, a), on(X, [0, 0, 0]))), row = (v) => [...ax.map((a) => dot(a, v)), dot(o, v)], F = row(f); return [...row(r).map((v, i) => v * k + F[i] * W / 2), ...row(u).map((v, i) => -v * k + F[i] * H / 2), ...F].map((v) => +v.toFixed(4)); }
@@ -47,5 +62,5 @@ for (const n of NAMES) if (n.endsWith('!')) heads[n] = heads[n.slice(0, -1)] = [
 for (const n of NAMES) if (!clipOf(n).loop) { const [set, way] = n.split('/'), [a, b] = way.split('>'), h = heads[n], N = h.length, s = heads[`${set}/${a}`]?.[0] ?? h[0], e = heads[`${set}/${b}`]?.[0] ?? h.at(-1); heads[n] = h.map((_p, i) => { let x = 0, y = 0, c = 0; for (let k = -5; k <= 5; k++) { const q = h[Math.max(0, Math.min(N - 1, i + k))]; x += q[0]; y += q[1]; c++; } const u = [x / c, y / c], f = 1 - smooth(i / Math.min(14, N / 2)), g = smooth((i - N + 1 + Math.min(14, N / 2)) / Math.min(14, N / 2)); return [0, 1].map((k) => u[k] + (s[k] - u[k]) * f + (e[k] - u[k]) * g); }); }
 const one = (list) => (list.every((v) => JSON.stringify(v) === JSON.stringify(list[0])) ? [list[0]] : list);
 for (const n of NAMES) { const r = rects[n], home = n.startsWith('home'); clips[n] = { n: framesOf(n), w: r.w, h: r.h, loop: !!clipOf(n).loop, at: one(r.at), ...(home ? { z: one(Array.from({ length: framesOf(n) }, (_, i) => +on(poseAt(n, i).X, poseAt(n, i).pose.pelvis)[2].toFixed(2))), head: heads[n].map((p) => p.map((v) => +v.toFixed(1))) } : {}) }; }
-fs.writeFileSync(path.join(OUT, 'room.json'), JSON.stringify({ codec: 'av01.0.04M.08', fps: 24, home: { w: SETS.home.W, h: SETS.home.H, tv: table('home', then(TV, xf([0, 0.862, 0.0165]))), tvSize: [1.3, 0.731], clock: table('home', xf([(DOOR.x0 + DOOR.x1) / 2, 2.38, 0.024])) }, corner: { w: SETS.corner.W, h: SETS.corner.H, desk: table('corner', CDESK) }, clips }));
+fs.writeFileSync(path.join(OUT, 'room.json'), JSON.stringify({ codec: 'av01.0.04M.08', fps: 24, home: { w: SETS.home.W, h: SETS.home.H, tv: table('home', then(TV, xf([0, 0.862, 0.0165]))), tvSize: [1.3, 0.731], shelf: shelves.home, clock: table('home', xf([(DOOR.x0 + DOOR.x1) / 2, 2.38, 0.024])) }, corner: { w: SETS.corner.W, h: SETS.corner.H, desk: table('corner', CDESK), shelf: shelves.corner }, clips }));
 const total = fs.readdirSync(OUT).reduce((s, f) => s + fs.statSync(path.join(OUT, f)).size, 0); console.log(fs.readdirSync(OUT).length, 'files', (total / 1048576).toFixed(1), 'MB, room.json', (fs.statSync(path.join(OUT, 'room.json')).size / 1024).toFixed(0), 'KB');

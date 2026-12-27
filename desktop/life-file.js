@@ -1,11 +1,14 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createLife } from '../lib/life.js';
+import { createRare } from '../lib/rare.js';
 import { createTrips } from '../lib/trips.js';
 
 /** What the building remembers. */
 export const openLife = (file) => openFile(file, createLife, (saved) => typeof saved?.hours === 'object');
 /** Where the residents are, and what they brought home. */
 export const openTrips = (file) => openFile(file, createTrips, (saved) => typeof saved?.finds === 'string');
+/** How far you are with the rare things. The first time it starts from what the building remembers. */
+export const openRare = (file, life) => openFile(file, (saved) => createRare(saved, life), (saved) => typeof saved?.counts === 'object');
 
 /** Loads something that the app remembers. A file that can't be read is kept, never written over. */
 function openFile(file, create, makesSense) {

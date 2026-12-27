@@ -8,13 +8,14 @@ import { createEvents, EXAMPLE_EVENTS } from '../lib/events.js';
 import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
+import { newsOfFriends, RARE_IDS, withoutRare } from '../lib/rare.js';
 import { onlyOpen, ROOMS, roomsGrown } from '../lib/rooms.js';
 import { NO_FINDS } from '../lib/trips.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { chatNews, deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, roomNews, tripNews, visitNews } from '../public/words.js';
+import { chatNews, deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, rareNews, roomNews, tripNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
-import { openLife, openTrips } from './life-file.js';
+import { openLife, openRare, openTrips } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, ROOM, roomBounds, sameScreen, SIZES, windowSize } from './place.js';
 import { measureDisk } from './space.js';
 import { loadStreet, saveStreet } from './street-file.js';
@@ -24,7 +25,7 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '', look: 'building', roomSpot: null, roomInFront: false, person: null, shareDesk: false, askedToShare: false, voice: false };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], hiddenRare: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '', look: 'building', roomSpot: null, roomInFront: false, person: null, shareDesk: false, askedToShare: false, voice: false };
 let building = null;
 let room = null;        // the other look: a window with everyone's corner and the living room
 let chatShown = '';     // what the room already knows of the chat
@@ -37,6 +38,8 @@ let tray = null;
 let live = null;
 let life = null;    // what the building remembers
 let trips = null;   // where the residents went, and what they brought home
+let rare = null;    // how far you are with the rare things
+let friendsHad = new Map(); // the rare things that you know your friends have
 let news = [];      // small signs above the roof, shown one after another
 let updates = null;
 let askAfter = 0;   // "Later" means not before this moment
@@ -76,6 +79,7 @@ function loadSettings() {
     if (typeof saved.version === 'string') settings.version = saved.version;
     for (const [name, { left, told }] of Object.entries(saved.disks ?? {})) if (/^[A-Z]$/.test(name)) settings.disks[name] = { left: Number(left) || 0, told: Number(told) || 0 };
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
+    if (Array.isArray(saved.hiddenRare)) settings.hiddenRare = RARE_IDS.filter((thing) => saved.hiddenRare.includes(thing));
     if (Array.isArray(saved.openRooms)) settings.openRooms = OPENABLE.filter((room) => saved.openRooms.includes(room));
   } catch (error) {
     // First start: any colour, so friends don't all begin with the same building
@@ -121,10 +125,13 @@ function onMyScreens(seen) {
   return screensOf(screen.getAllDisplays(), screen.getPrimaryDisplay().id, battery ?? null).screens.map((d) => found.find((s) => sameScreen(s.bounds, d.bounds))?.kind ?? null);
 }
 
+/** Your rare things, without the ones you took down. */
+const rareShown = () => withoutRare(live.rare.code, settings.hiddenRare);
+
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
   const { mood, floors, parts, color } = live.public, hidden = streetInfo.hideAway;
-  return { mood: hidden && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS,
+  return { mood: hidden && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS, rare: rareShown(),
     person: settings.person, doing: settings.shareDesk ? live.doing : null, desk: settings.shareDesk ? myDesk() : null, shows: settings.shareDesk ? live.shows : '', away: live.away && !hidden, hang: hanging, voice: hanging && settings.voice };
 }
 
@@ -170,17 +177,25 @@ function keepStreet() {
 
 function enterStreet(secret, saved) {
   streetInfo.secret = secret;
+  friendsHad = new Map();
   street = joinStreet({
     secret, saved, relay: RELAY,
-    onChange: () => { avoidSameColor(); keepStreet(); refresh(); sendStreetToDetails(); },
+    onChange: () => { avoidSameColor(); lookAtFriends(); keepStreet(); refresh(); sendStreetToDetails(); },
     onVisit: (visit) => announce(visitNews(visit)),
     onChat,
     onCall: (call) => { if (hanging && settings.voice) room?.webContents.send('call', call); },
   });
+  lookAtFriends(); // what they had when you last saw them, so you hear about anything newer
   keepStreet();
   tellStreet();
   refresh();
   sendStreetToDetails();
+}
+
+/** A friend finished a rare thing, or came back and the bell rings. */
+function lookAtFriends() {
+  const heard = newsOfFriends(friendsHad, neighbours(), live ? rareShown() : '');
+  if (heard.length) announce(...heard.map(rareNews));
 }
 
 function leaveStreet() {
@@ -235,7 +250,7 @@ function refresh() {
   const data = shown();
   if (!data) return;
   place();
-  building?.webContents.send('shown', { ...data, trips: live?.trips ?? null, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
+  building?.webContents.send('shown', { ...data, shelf: preview ? preview.shelf : rareShown(), trips: live?.trips ?? null, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
   sendRoom();
   tray?.setToolTip(micOn ? 'Neighbrick: your microphone is on' : `Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
 }
@@ -245,8 +260,8 @@ function sendRoom() {
   if (!room || !live) return;
   const { mood, color } = live.public;
   room.webContents.send('room', {
-    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: live.away, hang: hanging, voice: settings.voice },
-    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk, shows, away, hang, voice }) => ({ id, name, mood, color, person, doing, desk, shows, away, hang, voice })),
+    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: live.away, rare: rareShown(), hang: hanging, voice: settings.voice },
+    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice }) => ({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice })),
     news: news[0]?.text ?? '',
     update: updateToOffer(),
     askToShare: neighbours().length > 0 && !settings.shareDesk && !settings.askedToShare,
@@ -312,6 +327,7 @@ function eventsNow(facts) {
 function keepAll() {
   life.keep();
   trips.keep();
+  rare.keep();
 }
 
 /** After you decided something about a trip. */
@@ -331,18 +347,19 @@ function onReading({ mood, here, sensed, facts, room: activity, lately, doing, s
   life.add({ mood, here, room: activity, music });
   const { floors, parts } = grown(life.hours), rooms = roomsGrown(life.rooms);
   const travelled = trips.step({ here, floors });
+  const earned = rare.step({ mood, here, room: activity, hanging, travelled, friends: neighbours(), finds: trips.view().finds }), piece = earned.find((one) => one.kind === 'piece');
   live = {
     ...data,
     events: eventsNow(facts),
     // The inside of your building. Friends get only the rooms you opened, in forNeighbours.
-    rooms, room: lately, music, trips: trips.view(),
+    rooms, room: lately, music, trips: trips.view(), rare: { ...rare.view(), hidden: settings.hiddenRare },
     // For the room: what kind of app you use, once you have used it for a while, and what is on each screen
     doing: steadyDoing(doing ?? (music ? 'band' : null)), shows: toShows(steadyScreens(onMyScreens(screens))), away: !here,
     life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
   const grew = [...growthNews(before, { floors, parts }), ...roomNews(roomsBefore, rooms)];
-  grew.push(...travelled.map((news) => tripNews(news, live.trips.crew)));
+  grew.push(...travelled.map((news) => tripNews(news, live.trips.crew, news.to === 'sea' && !news.find ? piece : null)), ...earned.filter((one) => one.kind === 'rare').map(rareNews));
   if (grew.length) { keepAll(); announce(...grew); }
   // Step aside only for a full-screen app on the same screen as the building
   const physical = data.fullScreenOn && screen.screenToDipRect(null, data.fullScreenOn);
@@ -464,7 +481,7 @@ function servePages() {
   });
 }
 
-/** `at` is what you see first: 'event', 'inside' (your rooms), 'street' or the id of a neighbour (theirs). */
+/** `at` is what you see first: 'event', 'inside' (your rooms), 'street', 'rare' or the id of a neighbour (theirs). */
 function openDetails(at = null) {
   if (details) {
     if (at) details.webContents.send('look-at', at);
@@ -584,7 +601,7 @@ const from = (event, window) => window !== null && event.sender === window.webCo
 const fromLook = (event) => from(event, building) || from(event, room); // the building or the room
 
 ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgnoreMouseEvents(!on, { forward: true }); });
-ipcMain.on('open-details', (event, at) => { if (fromLook(event)) openDetails(['event', 'street'].includes(at) ? at : 'inside'); });
+ipcMain.on('open-details', (event, at) => { if (fromLook(event)) openDetails(['event', 'street', 'rare'].includes(at) ? at : 'inside'); });
 ipcMain.on('open-menu', (event) => { if (fromLook(event)) tray?.popUpContextMenu(menu); });
 ipcMain.on('open-visit-menu', (event, id) => { if (fromLook(event)) openVisitMenu(id); });
 ipcMain.on('room-ready', (event) => { if (from(event, room)) { chatShown = ''; micIs(false); sendRoom(); } });
@@ -669,6 +686,14 @@ ipcMain.on('show-part', (event, name, on) => {
   if (!from(event, details) || !Object.hasOwn(PARTS, name)) return;
   setSetting('hiddenParts', Object.keys(PARTS).filter((part) => (part === name ? !on : settings.hiddenParts.includes(part))));
 });
+ipcMain.on('show-rare', (event, thing, on) => {
+  if (!from(event, details) || !RARE_IDS.includes(thing)) return;
+  setSetting('hiddenRare', RARE_IDS.filter((one) => (one === thing ? on !== true : settings.hiddenRare.includes(one))));
+  if (live) { live.rare.hidden = settings.hiddenRare; details.webContents.send('live', live); }
+  tellStreet();
+  refresh();
+  sendStreetToDetails();
+});
 ipcMain.on('share-room', (event, name, on) => {
   if (!from(event, details) || !OPENABLE.includes(name)) return;
   setSetting('openRooms', OPENABLE.filter((room) => (room === name ? on === true : settings.openRooms.includes(room))));
@@ -752,6 +777,7 @@ else {
     loadSettings();
     life = openLife(join(app.getPath('userData'), 'life.json'));
     trips = openTrips(join(app.getPath('userData'), 'trips.json'));
+    rare = openRare(join(app.getPath('userData'), 'rare.json'), life);
     updates = createUpdates({ onChange: () => { buildMenu(); refresh(); sendAbout(); } });
     updates.automatic(settings.updates);
     if (settings.version !== app.getVersion()) {

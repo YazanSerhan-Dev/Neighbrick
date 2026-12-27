@@ -8,13 +8,15 @@ node studio/make.mjs
 
 It needs [ffmpeg](https://ffmpeg.org) with SVT-AV1 (set `FFMPEG` if it isn't on your
 path), a graphics card with WebGPU, and about an hour. Everything in between goes to
-`studio/work`.
+`studio/work`. With `node studio/make.mjs places` it makes only the rooms, in a few minutes,
+and packs them with the people that are already in `studio/work`.
 
 There are no models or pictures from anywhere else. Every shape is described in numbers:
 
 | File | What it is |
 | --- | --- |
 | `home.mjs`, `corner.mjs` | The living room and somebody's corner, and what the seven people look like |
+| `rare.mjs`, `cabinet.mjs` | The rare things in every state, and a cabinet to show them |
 | `person.mjs` | How a person is built, for any pose |
 | `motion.mjs` | All movements, and how one leads to the next |
 | `sets.mjs` | The cameras and the colours of the walls |
