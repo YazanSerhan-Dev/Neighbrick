@@ -106,7 +106,8 @@ test('it goes on where it stopped, also in the middle of a day', () => {
 
 test('hours from before count once, and only as many as could have counted', () => {
   const life = { hours: { gaming: 40 }, since: '2030-04-28' };
-  assert.equal(at(createRare(null, life, NOON), 'arcade').steps[0].have, 12);
+  // Four days, whatever the time of day and wherever you live
+  for (const time of ['00:05', '12:00', '23:55']) assert.equal(at(createRare(null, life, Date.parse(`2030-05-01T${time}:00`)), 'arcade').steps[0].have, 12, time);
   assert.equal(at(createRare(null, { ...life, hours: { gaming: 2 } }, NOON), 'arcade').steps[0].have, 2);
   assert.equal(at(createRare({ counts: { gaming: 1 } }, life, NOON), 'arcade').steps[0].have, 1);
   assert.equal(at(createRare(null, { ...life, since: 'long ago' }, NOON), 'arcade').steps[0].have, 3);
