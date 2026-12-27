@@ -122,8 +122,10 @@ the others there. There is a place for all seven of you: on the sofa, in the arm
 the window, by the record player and on the rug. You still do there what you do on your PC:
 with a laptop on your knees if you code, write or draw, with your phone if you chat or
 browse, and otherwise you just talk. Your friends see you come in a few seconds later.
-**Back to my desk** takes you back, and so does closing the room. After ten minutes without
-touching the PC you go and sleep at your desk, unless friends are talking to you.
+**Back to my desk** takes you back, and so does closing the room. You find that button also
+when a game, a video or music brought you to the living room. Then you stay at your desk until
+that is over. After ten minutes without touching the PC you go and sleep at your desk, unless
+friends are talking to you.
 
 ### Voice
 
@@ -333,8 +335,8 @@ systems yet.
   coding tool that you use, and the same for the app on each screen. That is sent after an
   app was there for a while, not for every glance. It is never the name of an app, or
   anything that is in it. What is sent is decided in [`lib/desk.js`](lib/desk.js). Who you
-  are in the room is sent if you chose somebody, and also that you hang out when you press
-  that button, and whether you can hear the others.
+  are in the room is sent if you chose somebody, and also that you hang out or went back to
+  your desk when you press those buttons, and whether you can hear the others.
 - Knocks, gifts and the chat can be seen by everyone on the street. What you type is sent
   when you press Enter, and nobody sees that you are typing.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.

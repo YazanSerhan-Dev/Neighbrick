@@ -11,6 +11,12 @@ test('one processor spike does not make it busy, steady work does', () => {
   assert.equal(next({ ...quiet, cpu: 100 }), 'busy');
 });
 
+test('our own game is over when it is closed', () => {
+  const next = createMoodTracker(), play = { cpu: 10, idleSeconds: 0, fullScreen: false, foregroundGpu: 5, room: 'arcade' };
+  for (const at of [0, 2000, 4000]) next(play, at); assert.equal(next({ ...play, room: null }, 6000), 'gaming', 'it could still be a short look at something else');
+  next.gameOver(); assert.equal(next({ ...play, room: null }, 8000), 'calm');
+});
+
 test('gaming needs steady graphics use, and survives a short alt-tab', () => {
   const next = createMoodTracker();
   const game = { ...quiet, cpu: 70, foregroundGpu: 90, fullScreen: true };

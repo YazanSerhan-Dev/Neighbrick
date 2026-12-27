@@ -9,6 +9,7 @@ const TIMES = {
   patience: 12_000, // then a call has failed
   again: 10_000,    // after somebody hung up, or the line broke
   early: 20_000,    // a call can come before we know that the friend is there
+  cross: 2000,      // two calls that meet on their way
   steady: 30_000,   // a line that held this long gets all its tries back
 };
 const TRIES = 3;
@@ -18,7 +19,8 @@ const HEAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: 
 
 /**
  * `send(calls)` hands calls to the street and says whether they went out. `changed()` is called when
- * something about the voices is different. Of two people, the one with the smaller number calls.
+ * something about the voices is different. Whoever comes in calls the friends who are there already. Of two who
+ * see each other come in, the one with the smaller number calls, and also when a line broke.
  * The game has `lines` of its own next to the voice, for example { moves: { id: 1, ordered: false } }. Both sides
  * have to know them. `opened(friend, line)` and `heard(friend, line, text)` say what happens there.
  */
@@ -127,7 +129,7 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
       await gathered(line.pc);
       const card = line.here() && readCard(line.pc.localDescription.sdp);
       if (!card) return;
-      peer.call = card.u;
+      peer.call = card.u; peer.calledAt = performance.now();
       hand({ id: peer.id, kind: 'offer', card });
     } catch { /* the timer tries again */ }
   }
@@ -163,7 +165,8 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
   return {
     /** Who can hear you: `id` is you, or null when you aren't there, and `friends` are the others who are. */
     update(id, friends) {
-      if (id !== me) {
+      const comesIn = id !== me;
+      if (comesIn) {
         for (const peer of peers.values()) cut(peer);
         peers.clear(); post.clear(); early.clear();
         if (track || wanted) { wanted = false; silence(); }
@@ -178,8 +181,8 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
         const peer = { id: other, tries: 0, side: 0, loud: 1, on: false, mic: false, failed: false };
         peers.set(other, peer);
         const before = early.get(other); early.delete(other);
-        if (me < other) call(peer);
-        else if (before && performance.now() - before.at < t.early) answer(peer, before.card);
+        if (before && performance.now() - before.at < t.early) answer(peer, before.card);
+        else if (me < other || comesIn) call(peer);
         else peer.timer = setTimeout(() => { peer.failed = true; changed(); }, (t.patience + t.again) * TRIES);
         changed();
       }
@@ -187,10 +190,14 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     /** A friend's PC wants to connect to this one, or answers. */
     hear({ from, kind, card, re }) {
       const peer = peers.get(from);
-      if (me === null || (kind === 'offer') !== (from < me)) return;
+      if (me === null) return;
       if (!peer) { if (kind === 'offer') early.set(from, { card, at: performance.now() }); return; }
-      if (kind === 'offer') answer(peer, card);
-      else if (re === peer.call && peer.pc?.signalingState === 'have-local-offer') peer.pc.setRemoteDescription({ type: 'answer', sdp: writeCard(card, 'answer') }).catch(() => lost(peer));
+      if (kind === 'offer') {
+        // Both called at the same time: the call of the smaller number counts, on both PCs
+        if (me < from && peer.call && !post.has(from) && performance.now() - peer.calledAt < t.cross) return;
+        post.delete(from); answer(peer, card);
+      }
+      else if (peer.call && re === peer.call && peer.pc?.signalingState === 'have-local-offer') { peer.call = null; peer.pc.setRemoteDescription({ type: 'answer', sdp: writeCard(card, 'answer') }).catch(() => lost(peer)); }
     },
     /** Turns the microphone on or off. Off means that Windows takes it away from the app. Gives back 'on', 'off' or what is wrong. */
     async mic(on) {
@@ -214,9 +221,12 @@ export function createVoice({ send, changed, media, Connection = globalThis.RTCP
     get there() { return me !== null; },
     /** From where a friend's voice comes: -1 is left, 1 is right. And how loud it is, from 0 to 1. */
     from(id, side, loud = 1) { const peer = peers.get(id); if (peer && Math.abs(peer.side - side) + Math.abs(peer.loud - loud) > 0.02) { Object.assign(peer, { side, loud }); peer.voice?.from(side, loud); } },
-    /** Says something on one of the game's lines, to one friend or to everybody. Whatever doesn't get through is lost. */
+    /**
+     * Says something on one of the game's lines, to one friend or to everybody. Whatever doesn't get through is lost.
+     * On a line without an order only the newest thing matters, so nothing waits there behind older things.
+     */
     tell(line, text, id = null) {
-      for (const peer of id === null ? peers.values() : [peers.get(id)]) { const to = peer?.more?.[line]; if (to?.readyState === 'open' && to.bufferedAmount < 60_000) try { to.send(text); } catch { /* it closed just now */ } }
+      for (const peer of id === null ? peers.values() : [peers.get(id)]) { const to = peer?.more?.[line]; if (to?.readyState === 'open' && to.bufferedAmount < (lines[line].ordered === false ? 400 : 60_000)) try { to.send(text); } catch { /* it closed just now */ } }
     },
     /** How it is with a friend: 'on', 'calling', 'failed' or 'left', or null when they can't hear you, and whether their microphone is on. */
     with(id) { const peer = peers.get(id); return { line: !peer ? null : peer.on ? 'on' : peer.failed ? 'failed' : peer.left ? 'left' : 'calling', mic: peer?.mic === true }; },

@@ -99,7 +99,7 @@ function world() {
   const blocked = { on: false };
   const media = { async getUserMedia({ audio, video }) { assert.ok(audio && !video); if (mics.slow) await new Promise((r) => setTimeout(r, mics.slow)); if (mics.fail) throw Object.assign(new Error(), { name: mics.fail }); mics.open++; const track = { loud: true, stop() { if (!this.over) { this.over = true; this.loud = false; mics.open--; } } }; mics.last = track; return { getAudioTracks: () => [track] }; } };
   const voices = new Map(); let sent = 0, lose = false;
-  const add = (me) => { const voice = createVoice({ media, Connection, Sound, Speaker: class {}, Stream: class { constructor(tracks) { this.tracks = tracks; } }, changed() {}, times: { gather: 20, together: 5, patience: 80, again: 30, steady: 10_000 }, send: async (calls) => { sent++; if (lose) return false; for (const c of calls) setTimeout(() => voices.get(c.id)?.hear({ from: me, ...structuredClone(c) })); return true; } }); voices.set(me, voice); return voice; };
+  const add = (me, times = {}) => { const voice = createVoice({ media, Connection, Sound, Speaker: class {}, Stream: class { constructor(tracks) { this.tracks = tracks; } }, changed() {}, times: { gather: 20, together: 5, patience: 80, again: 30, steady: 10_000, cross: 40, ...times }, send: async (calls) => { sent++; if (lose) return false; for (const c of calls) setTimeout(() => voices.get(c.id)?.hear({ from: me, ...structuredClone(c) })); return true; } }); voices.set(me, voice); return voice; };
   return { add, voices, mics, live, blocked, get sent() { return sent; }, lose(on) { lose = on; } };
 }
 
@@ -143,10 +143,10 @@ test('a broken line comes back, and one that can’t work gives up', async () =>
   await until(() => one.with(b).line === 'failed', 'calls that never arrive'); one.update(null, []); two.update(null, []); assert.equal(w.mics.open, 0);
 });
 
-test('a call from the wrong side, from a stranger or to an old offer changes nothing', async () => {
+test('an answer from the wrong side, a call from a stranger or an answer to an old offer changes nothing', async () => {
   const w = world(), [a, b] = [id(1), id(2)], one = w.add(a), two = w.add(b);
   one.update(a, [b]); two.update(b, [a]); await until(() => one.with(b).line === 'on', 'the line'); const { live } = w, size = live.size, before = [...live];
-  one.hear({ from: b, kind: 'offer', card: card('zzzz') }); one.hear({ from: id(3), kind: 'offer', card: card('zzzz') }); two.hear({ from: a, kind: 'answer', card: card('zzzz'), re: 'abcd' }); one.hear({ from: b, kind: 'answer', card: card('zzzz'), re: 'old1' });
+  one.hear({ from: id(3), kind: 'offer', card: card('zzzz') }); two.hear({ from: a, kind: 'answer', card: card('zzzz'), re: 'abcd' }); one.hear({ from: b, kind: 'answer', card: card('zzzz'), re: 'old1' });
   await new Promise((r) => setTimeout(r, 60)); assert.deepEqual([...live], before); assert.equal(live.size, size); one.update(null, []); two.update(null, []);
 });
 
@@ -185,4 +185,21 @@ test('people move their mouth when there is a voice, and listening counts as bei
   assert.deepEqual([...seen('chair', true)], ['home/chair!']); assert.deepEqual([...seen('chairPhone', false)], ['home/chairPhone']);
   assert.equal(seen('chair', null).size, 2); assert.equal(seen('dance0', false).size, 2, 'whoever dances, dances');
   assert.equal(isHere({ idleSeconds: 1200 }), false); assert.equal(isHere({ idleSeconds: 1200, listening: true }), true); assert.equal(isHere({ idleSeconds: 4000, listening: true }), false);
+});
+
+test('whoever comes back at once is heard at once, whichever number they have', async () => {
+  for (const [stays, returns] of [[id(1), id(2)], [id(2), id(1)]]) {
+    const w = world(), slow = { patience: 5000, again: 5000, cross: 1000 }, one = w.add(stays, slow), two = w.add(returns, slow), on = () => one.with(returns).line === 'on' && two.with(stays).line === 'on';
+    one.update(stays, [returns]); two.update(returns, [stays]); await until(on, 'the line');
+    // The game closes and opens again, before the street could say so
+    two.update(null, []); await until(() => one.with(returns).line === 'left', 'them to be gone'); two.update(returns, [stays]);
+    const since = performance.now(); await until(on, 'the line to be back'); assert.ok(performance.now() - since < 1000); assert.equal(w.live.size, 2);
+    one.update(null, []); two.update(null, []);
+  }
+});
+
+test('two calls that meet on their way become one line', async () => {
+  const w = world(), [a, b] = [id(1), id(2)], slow = { patience: 5000, again: 5000, cross: 1000 }, one = w.add(a, slow), two = w.add(b, slow);
+  one.update(a, [b]); two.update(b, [a]); await until(() => one.with(b).line === 'on' && two.with(a).line === 'on', 'the line');
+  await new Promise((r) => setTimeout(r, 50)); assert.equal(w.live.size, 2); assert.ok(w.sent <= 3, `${w.sent} messages`); one.update(null, []); two.update(null, []);
 });

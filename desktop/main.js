@@ -15,6 +15,7 @@ import { NO_FINDS } from '../lib/trips.js';
 import { cleanBest, cleanDoor, GAMES } from '../lib/together.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
+import { pullOf } from '../public/stage.js';
 import { chatNews, deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, playNews, rareNews, roomNews, tripNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife, openRare, openTrips } from './life-file.js';
@@ -35,7 +36,7 @@ let chatShown = '';     // what the room or the game already knows of the chat
 let roomShape = 0.82;   // how high it is for its width, which depends on how many people live there
 let battery;            // not known until the sensors have said something
 let readings = 0;
-const steadyDoing = createDoing(), steadyScreens = createShowing();
+let steadyDoing = createDoing(); const steadyScreens = createShowing();
 let details = null;
 let tray = null;
 let live = null;
@@ -61,6 +62,8 @@ let reach = { left: 0, right: 0 }; // how far the street goes to each side of th
 const RELAY = cleanRelay(process.env.STREET_RELAY);
 let street = null; // the live connection, or null when you live alone
 let hanging = false; // you are in the living room with the others. Only while the room is open, and never saved
+let atDesk = false; // you went back to your desk, so what you play or watch doesn't take you to the sofa, until that is over
+let gameReady = false; // the house is loaded, and friends' PCs can reach it
 let micOn = false;   // your microphone, which only the room can turn on, and only while you are there
 const talked = { spoke: -Infinity, heard: -Infinity }; // when you and your friends last said something there
 let streetInfo = { secret: null, name: '', hideAway: false };
@@ -143,14 +146,14 @@ function onMyScreens(seen) {
 const rareShown = () => withoutRare(live.rare.code, settings.hiddenRare);
 
 /** You are in the house with the others, and your PC talks to theirs. Alone nobody hears of it. */
-const together = () => game !== null && settings.together === true && street !== null;
+const together = () => game !== null && gameReady && settings.together === true && street !== null;
 
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
   const { mood, floors, parts, color } = live.public, hidden = streetInfo.hideAway;
   return { mood: hidden && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS, rare: rareShown(),
     person: settings.person, doing: settings.shareDesk ? live.doing : null, desk: settings.shareDesk ? myDesk() : null, shows: settings.shareDesk ? live.shows : '', away: live.away && !hidden,
-    hang: hanging || together(), voice: (hanging && settings.voice) || together(), fit: settings.fit, door: settings.door, play: together() }; // friends with an older version see players in the living room
+    hang: hanging || together(), stay: atDesk && !hanging && !together(), voice: (hanging && settings.voice) || together(), fit: settings.fit, door: settings.door, play: together() }; // friends with an older version see players in the living room
 }
 
 function paint(color) {
@@ -282,8 +285,8 @@ function sendRoom() {
   if (!room || !live) return;
   const { mood, color } = live.public;
   room.webContents.send('room', {
-    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: live.away, rare: rareShown(), hang: hanging, voice: settings.voice },
-    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice }) => ({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice })),
+    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: live.away, rare: rareShown(), hang: hanging, stay: atDesk, voice: settings.voice },
+    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, stay, voice }) => ({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, stay, voice })),
     news: news[0]?.text ?? '',
     update: updateToOffer(),
     askToShare: neighbours().length > 0 && !settings.shareDesk && !settings.askedToShare,
@@ -393,6 +396,7 @@ function onReading({ mood, here, sensed, facts, room: activity, lately, doing, s
     life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
+  if (atDesk && !pullOf({ mood, doing: live.doing })) atDesk = false;
   const grew = [...growthNews(before, { floors, parts }), ...roomNews(roomsBefore, rooms)];
   grew.push(...travelled.map((news) => tripNews(news, live.trips.crew, news.to === 'sea' && !news.find ? piece : null)), ...earned.filter((one) => one.kind === 'rare').map(rareNews));
   if (grew.length) { keepAll(); announce(...grew); }
@@ -475,10 +479,11 @@ function openRoom() {
   room.loadURL(`${PAGES}://app/public/room.html`);
 }
 
-/** Up from the desk and over to the others, or back again. */
-function hangOut(on) {
-  if (on === hanging || leaving) return;
+/** Up from the desk and over to the others, or back again. `stay` says that you want to be at your desk, whatever you do there. */
+function hangOut(on, stay = atDesk && !on) {
+  if ((on === hanging && stay === atDesk) || leaving) return;
   hanging = on;
+  atDesk = stay;
   if (!on) micIs(false); // the room turns it off, or is gone
   tellStreet();
   refresh();
@@ -520,6 +525,7 @@ function openGame() {
   if (game) { if (game.isMinimized()) game.restore(); return game.focus(); }
   const { workArea } = screen.getDisplayMatching((canBeSeen(details) ? details : room ?? building)?.getBounds() ?? screen.getPrimaryDisplay().bounds), size = settings.gameSize ?? { width: 1280, height: 760 };
   const width = Math.min(Math.max(640, Math.round(size.width)), workArea.width), height = Math.min(Math.max(420, Math.round(size.height)), workArea.height);
+  gameReady = false;
   game = new BrowserWindow({
     x: Math.round(workArea.x + (workArea.width - width) / 2), y: Math.round(workArea.y + (workArea.height - height) / 2), width, height, minWidth: 640, minHeight: 420, show: false, backgroundColor: '#1b1220',
     title: 'Neighbrick', icon: buildingIcon(4), autoHideMenuBar: true, webPreferences: WEB,
@@ -544,9 +550,12 @@ function openGame() {
 
 /** Back to what you had on your screen before. */
 function leftGame() {
-  game = null;
+  game = null; gameReady = false;
   micIs(false);
   if (leaving) return;
+  // You aren't playing any more, and nobody should have to wait for the next reading to see it
+  steadyDoing = createDoing();
+  if (live) { live.doing = null; if (live.public.mood === 'gaming') live.public.mood = 'calm'; }
   tellStreet();
   buildMenu();
   refresh();
@@ -712,7 +721,7 @@ ipcMain.on('open-menu', (event) => { if (fromLook(event)) tray?.popUpContextMenu
 ipcMain.on('open-visit-menu', (event, id) => { if (fromLook(event)) openVisitMenu(id); });
 const fromInside = (event) => from(event, game) || from(event, room); // where the others are too
 ipcMain.on('room-ready', (event) => { if (from(event, room)) { chatShown = ''; micIs(false); sendRoom(); } });
-ipcMain.on('game-ready', (event) => { if (from(event, game)) { chatShown = ''; micIs(false); sendGame(); } });
+ipcMain.on('game-ready', (event) => { if (from(event, game)) { gameReady = true; chatShown = ''; micIs(false); sendGame(); tellStreet(); } });
 ipcMain.on('play', (event) => { if (from(event, room) || from(event, details)) openGame(); });
 ipcMain.on('leave-game', (event) => { if (from(event, game)) game.close(); });
 ipcMain.on('game-fit', (event, code) => { if (from(event, game) && cleanOutfit(code)) { settings.fit = code; saveSettings(); tellStreet(); refresh(); } });
@@ -734,7 +743,7 @@ ipcMain.on('game-seen', (event, id, best) => {
 ipcMain.on('game-together', (event, on) => { if (from(event, game)) { settings.together = on === true; saveSettings(); tellStreet(); refresh(); } });
 ipcMain.handle('say', (event, text) => fromInside(event) && typeof text === 'string' && street !== null && street.say(text));
 ipcMain.on('chat-read', (event) => { if (fromInside(event)) street?.read(); });
-ipcMain.on('hang-out', (event, on) => { if (from(event, room)) hangOut(on === true); });
+ipcMain.on('hang-out', (event, on) => { if (from(event, room)) hangOut(on === true, on !== true); });
 ipcMain.on('use-voice', (event, on) => { if (from(event, room) || from(event, details)) useVoice(on === true); });
 const isWith = (event) => street !== null && (from(event, game) ? together() : from(event, room) && hanging && settings.voice);
 ipcMain.handle('call', (event, calls) => isWith(event) && street.call(calls));
@@ -927,7 +936,7 @@ else {
     buildMenu();
     restoreStreet();
     if (settings.look === null && !atLogin) openDetails();
-    const stop = watchPc(onReading, talk, () => game !== null && game.isFocused());
+    const stop = watchPc(onReading, talk, () => game && game.isFocused());
     const keeping = setInterval(() => keepAll(), 60_000);
     app.on('will-quit', () => { stop(); clearInterval(keeping); keepAll(); });
     for (const pause of ['suspend', 'lock-screen']) powerMonitor.on(pause, () => (game ?? room)?.webContents.send('quiet')); // nobody forgets a microphone

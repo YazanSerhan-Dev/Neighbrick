@@ -293,6 +293,7 @@ function show(next) {
 
   fillShelf(people);
   $('hang').hidden = false; $('hang').textContent = data.me.hang ? 'Back to my desk' : 'Hang out'; $('hang').classList.toggle('there', data.me.hang);
+  $('desk').hidden = data.me.hang || seats.get('me')?.place !== 'home'; // you came for a game, a film or music
   mic.show(data, residents);
   $('news').hidden = !data.news || mic.asks; $('news').textContent = data.news;
   $('update').hidden = !data.update || !$('news').hidden || mic.asks;
@@ -385,6 +386,7 @@ still.addEventListener('change', () => { for (const r of residents.values()) { r
 if (!layer) { troubles = 99; trouble(); }
 
 $('hang').addEventListener('click', () => window.pc.hangOut(!data.me.hang));
+$('desk').addEventListener('click', () => window.pc.hangOut(false));
 $('menu').addEventListener('click', () => window.pc.openMenu());
 $('close').addEventListener('click', () => window.pc.closeRoom());
 for (const button of document.querySelectorAll('[data-look]')) button.addEventListener('click', () => (button.dataset.look === 'play' ? window.pc.play() : window.pc.setLook(button.dataset.look)));

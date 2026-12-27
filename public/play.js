@@ -2,9 +2,10 @@
 // everybody else sits at their desk, like in the other looks.
 import { cleanDesk, kindsOf, PLAIN_DESK } from '../lib/desk.js';
 import { ARCADE, ARMCHAIR, BENCH, DESK, HALL, HOME, MOST_ROOMS, SOFA, TABLE, WARDROBE, fromPart, roomSpot } from '../lib/house.js';
+import { createFollower } from '../lib/follow.js';
 import { onlyEarned, starter } from '../lib/outfit.js';
 import { barsFor, cleanBest, createLimit, createPing, createShared, doorFor, GAMES, hits, packMove, PILLOWS, REACH, readAct, readMove, roomsFor } from '../lib/together.js';
-import { doorSpot, fly, lookFar, seatsOf, solidsOf, walk, whereIs } from '../lib/walk.js';
+import { BODY, doorSpot, fly, lookFar, seatsOf, solidsOf, walk, whereIs } from '../lib/walk.js';
 import { createCloset } from './closet.js';
 import { HOW, MAKE, TITLES, W as DOTS_W, H as DOTS_H } from './game/arcade.js';
 import { createBody } from './game/bodies.js';
@@ -65,9 +66,11 @@ const lampsOn = [1, 1, 0, 1];
 function cubeFor(p, low, high) { const l = lightFor(p), cube = new Float32Array(36); cube.set(lightAt(l.air, l.in([p[0], p[1] + low, p[2]]), l.on, l.turned)); cube.set(lightAt(l.air, l.in([p[0], p[1] + high, p[2]]), l.on, l.turned), 18); return { cube, heights: [p[1] + low, p[1] + high], on: l.on, lamps: l.lamps }; }
 
 function moveIn(who) {
-  const o = { who, body: createBody(parseInt(who.id.slice(0, 4), 16) / 6553), fit: '', path: [], pos: null, act: null, actAt: 0, heard: -9, ping: createPing(), many: createLimit(), best: cleanBest(null), tag: document.createElement('div'), says: null, shown: null, seatWas: null }; o.tag.className = 'name'; o.tag.append(document.createElement('b')); $('names').append(o.tag); return o;
+  const o = { who, body: createBody(parseInt(who.id.slice(0, 4), 16) / 6553), fit: '', walk: createFollower({ clear: clearWay }), pos: null, act: null, actAt: 0, ping: createPing(), many: createLimit(), best: cleanBest(null), tag: document.createElement('div'), says: null, shown: null, seatWas: null }; o.tag.className = 'name'; o.tag.append(document.createElement('b')); $('names').append(o.tag); return o;
 }
-const isPlaying = (o) => together && o.who.play && o.path.length > 0 && now - o.heard < 12;
+const isPlaying = (o) => together && o.who.play && o.walk.newest !== null && performance.now() - o.walk.heard < 12_000 && voice.with(o.who.id).line !== 'left';
+/** How much of a way is free of walls, from 0 to 1. */
+function clearWay([x, y, z], to) { const dx = to[0] - x, dz = to[2] - z, l = Math.hypot(dx, dz); return l < 1e-3 ? 1 : clamp((lookFar(solids, [x, y + 0.3, z], [dx / l, 0, dz / l], l + BODY) - BODY) / l); }
 function wearOf(o) { const fit = onlyEarned(o.told ?? o.who.fit ?? starter(o.who.person ?? parseInt(o.who.id.slice(-2), 16)), o.who.rare ?? ''); if (fit !== o.fit) { o.fit = fit; o.body.look = dress(fit); o.face = null; } }
 
 function show(next) {
@@ -75,7 +78,7 @@ function show(next) {
   if (first) [my.x, my.z] = STARTS[parseInt(id.slice(-2), 16) % STARTS.length];
   if (!my.fit) { my.fit = onlyEarned(me.fit ?? starter(me.person ?? 0), me.rare); my.body.look = dress(my.fit); }
   for (const [key, o] of others) if (!data.neighbours.some((n) => n.id === key)) { o.tag.remove(); others.delete(key); }
-  for (const who of data.neighbours) { let o = others.get(who.id); if (!o) others.set(who.id, o = moveIn(who)); o.who = who; if (!who.play) { o.path = []; o.told = null; } wearOf(o); o.tag.firstChild.textContent = nameOf(who); }
+  for (const who of data.neighbours) { let o = others.get(who.id); if (!o) others.set(who.id, o = moveIn(who)); o.who = who; if (!who.play) { o.walk.forget(); o.told = null; } wearOf(o); o.tag.firstChild.textContent = nameOf(who); }
   const rooms = roomsFor([myId, ...others.keys()]); for (const den of dens) { den.who = null; for (const [who, i] of rooms) if (i === den.i) den.who = who === myId ? me : others.get(who)?.who ?? null; den.wall = lin(WALLS[(den.who?.color ?? PLAIN) % 7]); furnish(den); }
   together = me.play === true; voice.update(together && me.id ? me.id : null, data.neighbours.filter((n) => n.voice && isWithUs(n)).map((n) => n.id)); newSolids();
   if (first) { ready(); } menuNow();
@@ -84,20 +87,20 @@ function furnish(den) { const desk = den.who ? cleanDesk(den.who.desk) ?? PLAIN_
 
 // What friends tell us ----------------------------------------------------------------------
 
-const voice = createVoice({ media: navigator.mediaDevices, send: (calls) => window.pc.call(calls), changed: () => micNow(), lines: { moves: { id: 1, ordered: false, maxRetransmits: 0 }, acts: { id: 2 } }, opened(id, line) { if (line === 'acts') greet(id); }, heard(id, line, text) { const o = others.get(id); if (o && o.many(performance.now())) (line === 'moves' ? hearMove : hearAct)(o, text); } });
+const voice = createVoice({ media: navigator.mediaDevices, send: (calls) => window.pc.call(calls), changed: () => micNow(), lines: { moves: { id: 1, ordered: false, maxRetransmits: 0 }, acts: { id: 2 } }, opened(id, line) { if (line === 'acts') greet(id); else others.get(id)?.walk.forget(); }, heard(id, line, text) { const o = others.get(id); if (o && o.many(performance.now())) (line === 'moves' ? hearMove : hearAct)(o, text); } });
 const tell = (what, id = null) => voice.tell('acts', JSON.stringify(what), id);
-function greet(id) { tell({ k: 'hi', fit: my.fit, best: data.me.best }, id); for (const one of shared.all()) tell(one, id); }
+function greet(id) { tell({ k: 'hi', fit: my.fit, best: data.me.best }, id); for (const one of shared.all()) tell(one, id); tell({ k: 'ping', t: Math.round(performance.now()) }, id); }
 
-function hearMove(o, text) {
-  const m = readMove(text); if (!m) return; const last = o.path.at(-1); if (last && m.at <= last.at && m.at > last.at - 3000) return; // it was overtaken by a newer one
-  if (last && m.at <= last.at) o.path = []; const t = performance.now(), gap = t - m.at; o.gap = o.gap === undefined || o.path.length === 0 ? gap : Math.min(o.gap + 0.5, gap) ; o.path.push(m); if (o.path.length > 30) o.path.shift(); o.heard = t / 1000;
-}
+function hearMove(o, text) { const m = readMove(text); if (m) o.walk.hear(m, performance.now()); }
+/** Where I was when a friend saw me there. They see everybody a little late, and a slap that looks right should hit. */
+const trail = [];
+function whereWas(at) { if (at === null || !trail.length || at < trail[0].at) return my; return trail.findLast((p) => p.at <= at) ?? my; }
 function hearAct(o, text) {
   const m = readAct(text), t = performance.now(); if (!m) return; const at = o.pos ?? { x: 0, y: 0, z: 5 }, p = [at.x, at.y + 1.2, at.z];
   if (m.k === 'hi') { const news = o.told === undefined || o.told === null; o.told = m.fit; o.best = m.best; window.pc.gameSeen(o.who.id, m.best); wearOf(o); if (news) toast(`${nameOf(o.who)} is here`), sounds.play('note'); }
   else if (m.k === 'set') { const old = shared.get(m.key); if (mayChange(o, m) && shared.hear(m)) changed(m.key, old, m.v, m.by === o.who.id); }
   else if (m.k === 'act') { o.act = m.a; o.actAt = now; if (m.a === 'hurt') { shine(o); if (now - my.slapped > 0.6) sounds.play('slap', p); sounds.play('oof', p); } else if (m.a === 'slap' || m.a === 'throw') sounds.play('swish', p); }
-  else if (m.k === 'slap') { if (o.pos && isPlaying(o) && hits(o.pos, m.d, my, REACH + 0.55)) hurt(m.d, 3.7, 'slap'); }
+  else if (m.k === 'slap') { if (o.pos && isPlaying(o) && [o.pos, o.walk.newest].some((from) => hits(from, m.d, whereWas(m.at), REACH + 0.55))) hurt(m.d, 3.7, 'slap'); }
   else if (m.k === 'corn') pop(m.p, m.v, m.s);
   else if (m.k === 'knock') { const den = dens[m.room]; sounds.play('knock', [den.handle.x, 1.2, den.handle.z], 1.2); if (den.who?.own) { ring = { name: nameOf(o.who), until: now + 20, room: m.room }; toast(`${nameOf(o.who)} knocks at your door. Press O to open it.`, 8); } }
   else if (m.k === 'sound') sounds.play(m.s, m.s === 'bell' ? BELL : CAT);
@@ -133,7 +136,7 @@ function hit() {
   if (my.hold >= 0) { act('throw'); sounds.play('swish'); my.todo = { at: now + ACTS.throw.hit, do: () => { const from = [my.x + dir[0] * 0.35 + flat[1] * -0.16, Math.max(0.5, headY() + dir[1] * 0.3 - 0.05), my.z + dir[2] * 0.35 - flat[0] * -0.16]; if (my.hold < PILLOWS) { const v = [dir[0] * 8.6 + my.vx * 0.6, dir[1] * 8.6 + 1.5, dir[2] * 8.6 + my.vz * 0.6]; const n = my.hold; my.hold = -1; set(`pillow${n}`, [...from, ...v].map(cut)); } else { const s = Math.floor(Math.random() * 1e6), v = [dir[0] * 6 + my.vx * 0.6, dir[1] * 6 + 1.2, dir[2] * 6 + my.vz * 0.6].map(cut); pop(from.map(cut), v, s); tell({ k: 'corn', p: from.map(cut), v, s }); if (--my.corn <= 0) my.hold = -1; } } }; return; }
   act('slap'); sounds.play('swish'); my.todo = { at: now + ACTS.slap.hit, do: () => {
     let best = null, near = 9, asleep = null; for (const o of others.values()) { if (!o.pos || !hits(my, flat, o.pos)) continue; const d = Math.hypot(o.pos.x - my.x, o.pos.z - my.z); if (isPlaying(o)) { if (d < near) { near = d; best = o; } } else asleep = o; }
-    if (best) { tell({ k: 'slap', d: flat.map(cut) }, best.who.id); my.slapped = now; sounds.play('slap', [best.pos.x, 1.4, best.pos.z]); best.stars = now; } else if (asleep) toast(`${nameOf(asleep.who)} isn’t playing right now, so that did nothing`);
+    if (best) { tell({ k: 'slap', d: flat.map(cut), at: Math.round(best.walk.time) }, best.who.id); my.slapped = now; sounds.play('slap', [best.pos.x, 1.4, best.pos.z]); best.stars = now; } else if (asleep) toast(`${nameOf(asleep.who)} isn’t playing right now, so that did nothing`);
   } };
 }
 const headY = () => (my.body.model ? my.body.at('head')[1] : 1.6);
@@ -235,7 +238,8 @@ function pause() { if (paused() || leaving) return; if (closet.isOpen) return; p
 /** Takes the mouse, to look around. After Escape the window has to wait a second before it may do that again. */
 async function lock(tries = 4) { if (document.pointerLockElement === canvas) return; try { await canvas.requestPointerLock({ unadjustedMovement: true }); } catch { try { await canvas.requestPointerLock(); } catch { if (tries) setTimeout(() => { if (playing && !paused() && !closet.isOpen && !leaving && document.hasFocus()) lock(tries - 1); }, 450); } } }
 function go() { sounds.start(); $('pause').hidden = true; $('ask').hidden = true; if (!playing) { playing = true; keysFor(9); if (!me.fit) setTimeout(() => toast('Your clothes are in the wardrobe next to the door. Or press Escape and choose “Change clothes”.', 9), 10_000); } canvas.focus(); lock(); micNow(); }
-$('go').addEventListener('click', go); $('leave').addEventListener('click', () => { leaving = true; window.pc.leaveGame(); }); $('clothes').addEventListener('click', () => { go(); openCloset(); });
+$('go').addEventListener('click', go); $('leave').addEventListener('click', () => { leaving = true; window.pc.leaveGame(); }); window.addEventListener('pagehide', () => voice.update(null, [])); // hang up, so nobody waits for you
+$('clothes').addEventListener('click', () => { go(); openCloset(); });
 $('yes').addEventListener('click', () => { window.pc.gameTogether(true); $('ask').hidden = true; $('pause').hidden = false; $('go').focus(); }); $('no').addEventListener('click', () => { window.pc.gameTogether(false); $('ask').hidden = true; $('pause').hidden = false; $('go').focus(); });
 $('together').addEventListener('change', (e) => window.pc.gameTogether(e.target.checked)); for (const b of $('door').children) b.addEventListener('click', () => { data.me.door = Number(b.dataset.n); window.pc.gameDoor(data.me.door); const den = dens.find((d) => d.who?.own); if (den) { den.who.door = data.me.door; set(`door${den.i}`, data.me.door === 1 ? 1 : 0); } menuNow(); });
 for (const b of $('sharp').children) b.addEventListener('click', () => { like.sharp = b.dataset.v; keepLikes(); menuNow(); sharpen(); }); $('mouse').addEventListener('input', (e) => { like.mouse = Number(e.target.value); keepLikes(); }); $('fov').addEventListener('input', (e) => { like.fov = Number(e.target.value); keepLikes(); }); $('sound').addEventListener('change', (e) => { like.sound = sounds.on = e.target.checked; keepLikes(); });
@@ -270,11 +274,10 @@ window.addEventListener('resize', () => sharpen(sharp));
 /** When this PC is too slow for the picture, the picture gets a little less sharp. */
 function watchSpeed(ms) { if (like.sharp !== 'auto' || document.hidden || ms > 200) return; if (ms > 23) { slow += ms; quick = 0; } else { quick += ms; slow = Math.max(0, slow - ms * 1.5); } if (slow > 1600) { slow = 0; if (sharp > 0.56) sharpen(sharp * 0.84); else less = true; } else if (quick > 45_000 && sharp < 1) { quick = 0; sharpen(Math.min(1, sharp / 0.84)); } }
 
-/** Where a friend is now. We look a tenth of a second back, so there is always a next place to walk to. */
-function follow(o, dt) {
+/** Where a friend is now. lib/follow.js makes their way smooth, however uneven the line is. */
+function follow(o, dt, ms) {
   if (isPlaying(o)) {
-    const t = performance.now() - o.gap - 110; while (o.path.length > 2 && o.path[1].at <= t) o.path.shift(); const a = o.path[0], b = o.path[1] ?? a, k = b === a ? 1 : clamp((t - a.at) / (b.at - a.at), 0, 1.25), far = Math.hypot(b.x - a.x, b.z - a.z) > 2.5, m = far ? b : { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), yaw: a.yaw + turnBy(a.yaw, b.yaw) * Math.min(1, k), look: [mix(a.look[0], b.look[0], Math.min(1, k)), mix(a.look[1], b.look[1], Math.min(1, k))], vx: mix(a.vx, b.vx, Math.min(1, k)), vz: mix(a.vz, b.vz, Math.min(1, k)) };
-    const ago = Math.max(0, (t - b.at) / 1000); o.pos = { ...m, x: m.x, y: m.y, z: m.z, air: b.air, seat: seats[b.seat] ?? null, move: MOVE_IDS[b.move] ?? null, moveT: b.moveT + ago, hold: b.hold, vy: b === a ? 0 : (b.y - a.y) / Math.max(0.03, (b.at - a.at) / 1000) }; if (ago > 0.4) o.pos.vx = o.pos.vz = 0; o.seat = o.pos.seat;
+    const m = o.walk.at(ms); o.pos = { ...m, seat: seats[m.seat] ?? null, move: MOVE_IDS[m.move] ?? null }; o.seat = o.pos.seat;
   } else if (!isHome(o.who)) { o.pos = null; o.seat = null; } else if (o.who.hang && !o.who.play) { o.seat = o.seat && o.seat.room === undefined && o.seat.kind !== 'arcade' && my.seat !== o.seat ? o.seat : seats.filter((s) => s.room === undefined && s.kind !== 'arcade').find((s) => s !== my.seat && ![...others.values()].some((q) => q !== o && q.seat === s)) ?? null; sitAs(o); }
   else { const den = dens.find((d) => d.who?.id === o.who.id), nap = o.who.mood === 'asleep' || o.who.away; o.seat = den ? seats.find((s) => s.room === den.i && s.kind === (nap ? 'bean' : 'desk') && s !== my.seat) ?? null : null; sitAs(o, nap); }
   if (!o.pos) { o.tag.hidden = true; return; } if (o.act && now - o.actAt > (ACTS[o.act]?.time ?? 0)) o.act = null; const s = o.pos, p = [s.x, s.y, s.z]; o.talking = loud.includes(o.who.id);
@@ -295,8 +298,9 @@ function tick(ms) {
   const moving = Math.hypot(my.vx, my.vz) > 0.4, off = turnBy(my.bodyYaw, my.yaw); if (closet.isOpen) my.bodyYaw = my.yaw + turned; else if (my.seat) my.bodyYaw = my.seat.yaw; else if (moving || my.act) my.bodyYaw += off * (1 - Math.exp(-dt * 14)); else if (Math.abs(off) > 0.75) my.bodyYaw += (off - Math.sign(off) * 0.75) * (1 - Math.exp(-dt * 12));
   loud = voice.there && ms - lookAt > 90 ? (lookAt = ms, voice.speaking(ms)) : loud; const talks = loud.includes(null); if (loud.length && ms - talkedAt > 20_000) { talkedAt = ms; window.pc.talking(talks ? 'me' : 'friend'); }
   const state = { x: my.x, y: my.y, z: my.z, yaw: my.bodyYaw, vx: my.seat ? 0 : my.vx, vz: my.seat ? 0 : my.vz, vy: my.vy, look: closet.isOpen ? [Math.sin(now * 0.4) * 0.12, 0.02] : [turnBy(my.bodyYaw, my.yaw), my.pitch], air: !my.ground && !my.seat, seat: my.seat?.kind ?? null, move: my.move, moveT: now - my.moveAt, act: my.act, actT: now - my.actAt, hold: my.hold >= 0, talking: talks };
-  my.body.step(dt, state, (run) => sounds.play('step', null, 0.45 + run * 0.4)); for (const o of others.values()) follow(o, dt);
-  if (together && ms - sentAt > 50) { sentAt = ms; voice.tell('moves', packMove({ at: ms, ...state, seat: my.seat ? seats.indexOf(my.seat) : -1, move: my.move ? MOVE_IDS.indexOf(my.move) : -1, hold: my.hold })); } if (together && ms - pingAt > 2000) { pingAt = ms; tell({ k: 'ping', t: Math.round(ms) }); }
+  my.body.step(dt, state, (run) => sounds.play('step', null, 0.45 + run * 0.4)); for (const o of others.values()) follow(o, dt, ms);
+  if (together && ms - sentAt > 30) { sentAt = ms; voice.tell('moves', packMove({ at: ms, ...state, seat: my.seat ? seats.indexOf(my.seat) : -1, move: my.move ? MOVE_IDS.indexOf(my.move) : -1, hold: my.hold })); } if (together && ms - pingAt > 2000) { pingAt = ms; tell({ k: 'ping', t: Math.round(ms) }); }
+  trail.push({ at: ms, x: my.x, y: my.y, z: my.z }); while (trail[0].at < ms - 800) trail.shift();
   things(dt); lampsNow(dt); look(dt); const scene = sceneNow(); if (ms - paintAt > 100) { const since = Math.min(0.2, (ms - paintAt) / 1000); paintAt = ms; paint(scene, since); } else if (playingAt) paintMachine(dt); if (tabOpen && ms - tabAt > 700) { tabAt = ms; drawTab(); }
   const seen = draw.frame(scene); words(seen, free);
 }

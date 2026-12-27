@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isDone, RARE_IDS } from '../lib/rare.js';
+import { createFollower } from '../lib/follow.js';
 import { change, CHOICES, cleanOutfit, needs, onlyEarned, readOutfit, SPECIAL, starter, STARTERS, surprise } from '../lib/outfit.js';
 import { ACT_IDS, barsFor, cleanBest, cleanDoor, createLimit, createPing, createShared, doorFor, GAMES, hits, LONGEST, packMove, readAct, readMove, roomsFor } from '../lib/together.js';
 import { HOW, MAKE, TITLES } from '../public/game/arcade.js';
@@ -38,7 +39,7 @@ test('where somebody is survives the trip, and nonsense does not', () => {
 });
 
 test('only things that can happen in the house are read, with nothing extra in them', () => {
-  const fine = [{ k: 'hi', fit: STARTERS[1], best: [1, 2, 3] }, { k: 'set', key: 'tv', v: 3, n: 4, by: A }, { k: 'set', key: 'pillow2', v: B, n: 1, by: B }, { k: 'set', key: 'pillow0', v: [1, 1, 1, 0, 0, 0], n: 1, by: B }, ...ACT_IDS.map((a) => ({ k: 'act', a })), { k: 'slap', d: [0, 1] }, { k: 'corn', p: [1, 1, 1], v: [1, 2, 3], s: 5 }, { k: 'knock', room: 6 }, { k: 'sound', s: 'bell' }, { k: 'best', g: 1, n: 10 }, { k: 'ping', t: 5 }, { k: 'pong', t: 5 }];
+  const fine = [{ k: 'slap', d: [0.6, 0.8], at: 9 }, { k: 'hi', fit: STARTERS[1], best: [1, 2, 3] }, { k: 'set', key: 'tv', v: 3, n: 4, by: A }, { k: 'set', key: 'pillow2', v: B, n: 1, by: B }, { k: 'set', key: 'pillow0', v: [1, 1, 1, 0, 0, 0], n: 1, by: B }, ...ACT_IDS.map((a) => ({ k: 'act', a })), { k: 'corn', p: [1, 1, 1], v: [1, 2, 3], s: 5 }, { k: 'knock', room: 6 }, { k: 'sound', s: 'bell' }, { k: 'best', g: 1, n: 10 }, { k: 'ping', t: 5 }, { k: 'pong', t: 5 }];
   for (const m of fine) { assert.deepEqual(readAct(JSON.stringify({ ...m, extra: '<b>' })), m); assert.ok(JSON.stringify(m).length < LONGEST); }
   for (const bad of [{ k: 'hi', fit: 'no' }, { k: 'set', key: 'tv', v: 4, n: 1, by: A }, { k: 'set', key: 'door7', v: 1, n: 1, by: A }, { k: 'set', key: '__proto__', v: 1, n: 1, by: A }, { k: 'set', key: 'pillow4', v: A, n: 1, by: A }, { k: 'set', key: 'pillow0', v: [999, 0, 0, 0, 0, 0], n: 1, by: A }, { k: 'set', key: 'lamp', v: 1, n: 0, by: A }, { k: 'set', key: 'lamp', v: 1, n: 1, by: 'me' }, { k: 'act', a: 'fly' }, { k: 'slap', d: [9, 9] }, { k: 'slap', d: 'x' }, { k: 'corn', p: [1, 1, 99], v: [1, 1, 1], s: 1 }, { k: 'knock', room: -1 }, { k: 'sound', s: '../x' }, { k: 'best', g: 3, n: 1 }, { k: 'best', g: 0, n: 1e12 }, { k: 'ping', t: 'x' }, { k: 'constructor' }, { k: 'toString' }, { k: ['act'], a: 'slap' }, [], null, 'hi', 7]) assert.equal(readAct(JSON.stringify(bad)), null, JSON.stringify(bad));
   assert.equal(readAct('not json'), null); assert.equal(readAct(undefined), null);
@@ -91,4 +92,40 @@ test('people wave, slap and throw with their right hand', () => {
   const q = { t: 1, look: [0, 0], fast: 0, way: [0, 1], phase: 0, air: false, fall: 0, seat: null, move: null, moveT: 0, hold: false, tall: 1, act: null, actT: 0 }, hands = (more) => poseOf({ ...q, ...more }).hands.map((h) => h.p), rest = hands({});
   // They look along z, so their right side is where x is below zero
   for (const more of [{ act: 'use', actT: 0.2 }, { act: 'knock', actT: 0.3 }, { hold: true }, { move: 'wave', moveT: 0.6 }]) { const now = hands(more), far = [0, 1].map((i) => Math.hypot(...now[i].map((v, k) => v - rest[i][k]))); assert.ok(far[0] > 0.15 && far[0] > far[1] * 2, JSON.stringify([more, far])); assert.ok(rest[0][0] < 0); }
+});
+
+// How a friend looks here when their messages take different times. Gives back every picture: when, where, and how late
+const moveAt = (at, more = {}) => ({ at, x: at / 1000 * 2, y: 0, z: 5, yaw: 0, look: [0, 0], vx: 2, vz: 0, air: false, seat: -1, move: -1, moveT: 0, hold: -1, ...more });
+function watch(late, { until = 12_000, every = 33, more, f = createFollower() } = {}) {
+  const mail = [], seen = []; for (let at = 5000, i = 0; at < 5000 + until; at += every, i++) { const t = late(at - 5000, i); if (t !== null) mail.push([at + t, moveAt(at, more?.(at - 5000))]); } mail.sort((a, b) => a[0] - b[0]);
+  for (let now = 5000; now < 5000 + until; now += 1000 / 60) { while (mail.length && mail[0][0] <= now) f.hear(mail.shift()[1], now); const p = f.at(now); if (p) seen.push({ now, ...p }); } return seen;
+}
+const steps = (seen) => seen.slice(1).map((p, i) => Math.hypot(p.x - seen[i].x, p.z - seen[i].z));
+
+test('friends walk smoothly over every kind of line', () => {
+  let seed = 7; const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [name, late, most] of [['a good one', () => 30, 120], ['wifi', () => 35 + dice() * 40, 170], ['with holes', () => (dice() < 0.08 ? null : 40 + dice() * 50), 230], ['one that gets slow for a while', (at) => 35 + dice() * 20 + (at % 6000 > 3000 ? 170 : 0), 330], ['that stops for a moment', (at) => 40 + (at % 3000 < 250 ? 250 - at % 3000 : 0), 420]]) {
+    const seen = watch(late).slice(60), each = steps(seen), usual = 2 / 60; // metres in one picture
+    assert.ok(Math.max(...each) < usual * 2.6, `${name}: a jump of ${Math.max(...each).toFixed(2)} m`); assert.ok(Math.max(...seen.map((p) => p.now - p.x / 2 * 1000)) < most, `${name}: ${Math.max(...seen.map((p) => p.now - p.x / 2 * 1000)).toFixed(0)} ms late`);
+    assert.ok(seen.slice(1).every((p, i) => p.x > seen[i].x - 0.02), `${name}: nobody walks backwards`);
+  }
+});
+
+test('a friend whose messages stop does not run on, or through a wall', () => {
+  const ends = watch((at) => (at < 3000 ? 30 : null), { until: 5000 }); assert.ok(ends.at(-1).x < 8 * 2 + 0.35); assert.ok(Math.abs(ends.at(-1).vx) < 0.05);
+  const f = createFollower({ clear: (from, to) => (to[0] <= 16 ? 1 : (16 - from[0]) / (to[0] - from[0])) }), wall = watch((at) => (at < 3000 ? 30 : null), { until: 5000, f }); assert.ok(Math.max(...wall.map((p) => p.x)) < 16.03);
+});
+
+test('messages in the wrong order, a new clock and the way through the menu', () => {
+  const f = createFollower(); for (const at of [1000, 1066, 1033, 1100, 1100]) f.hear(moveAt(at), at + 30); assert.equal(f.newest.at, 1100); assert.equal(f.heard, 1130);
+  const p = f.at(1140); assert.ok(p.x > 1.9 && p.x < 2.3); assert.ok(f.time > 900 && f.time <= 1140);
+  f.hear(moveAt(200_000), 200_030); f.hear(moveAt(10), 200_100); assert.equal(f.newest.at, 10, 'they started again'); f.forget(); assert.equal(f.newest, null); assert.equal(f.at(5), null);
+  // Nobody flies through the house when they sit down far away
+  const seen = watch(() => 30, { until: 3000, more: (at) => ({ x: at < 1500 ? 0 : 6, vx: 0 }) }); assert.ok(seen.every((q) => q.x < 0.01 || q.x > 5.99));
+  const [turn] = watch(() => 30, { until: 1500, more: (at) => ({ yaw: at < 700 ? 3.1 : -3.1 }) }).filter((q) => Math.abs(q.yaw) < 3); assert.equal(turn, undefined, 'the short way around');
+});
+
+test('a slap says when it saw you', () => {
+  assert.deepEqual(readAct('{"k":"slap","d":[0,1],"at":123456}'), { k: 'slap', d: [0, 1], at: 123456 });
+  for (const at of ['"x"', 'null', '1e99', '[]']) assert.equal(readAct(`{"k":"slap","d":[0,1],"at":${at}}`).at, null); assert.equal(readAct('{"k":"slap","d":[0,1]}').at, null, 'an older version');
 });

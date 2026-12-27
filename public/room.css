@@ -57,10 +57,10 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @keyframes said { from { opacity: 0; } }
 #bar { position: absolute; left: calc(100% * 24 / 1200); bottom: 24px; width: calc(100% * 1152 / 1200); display: flex; align-items: flex-end; gap: 8px; font-size: 14px; pointer-events: none; }
 #bar > * { pointer-events: auto; -webkit-app-region: no-drag; }
-#hang { flex: none; height: 42px; padding: 0 15px 1px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; color: #2a1c08; background: var(--lamp); cursor: pointer; }
+#hang, #desk { flex: none; white-space: nowrap; height: 42px; padding: 0 15px 1px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; color: #2a1c08; background: var(--lamp); cursor: pointer; }
 #hang:hover { background: #ffe08f; }
-#hang.there { color: var(--ink); background: rgb(24 16 28 / .82); }
-#hang.there:hover { background: #4a3850; }
+#hang.there, #desk { color: var(--ink); background: rgb(24 16 28 / .82); }
+#hang.there:hover, #desk:hover { background: #4a3850; }
 #mic { flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 8px; color: var(--ink); background: rgb(24 16 28 / .82); cursor: pointer; }
 #mic svg { display: block; width: 21px; height: 21px; margin: auto; }
 #mic:hover { background: #4a3850; }
@@ -91,5 +91,5 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #lines .day { margin-top: 12px; text-align: center; font-size: 12px; color: rgb(251 241 226 / .7); user-select: none; cursor: default; }
 #lines .waiting p { opacity: .55; }
 .only-heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 640px) { .bubble { padding: 4px 7px 5px; border-radius: 9px; } #bar { bottom: 12px; font-size: 13px; } #hang { padding: 0 10px 1px; } #lines { padding: 2px 10px 8px; max-height: max(90px, calc(var(--home, 300px) - 62px)); } }
+@media (max-width: 640px) { .bubble { padding: 4px 7px 5px; border-radius: 9px; } #bar { bottom: 12px; font-size: 13px; } #hang, #desk { padding: 0 10px 1px; } #lines { padding: 2px 10px 8px; max-height: max(90px, calc(var(--home, 300px) - 62px)); } }
 @media (prefers-reduced-motion: reduce) { .bubble, .head.calling svg { animation: none; } }

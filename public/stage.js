@@ -5,13 +5,18 @@ const WAY_OUT = { corner: 'out', home: 'door' };
 const HALLWAY = 18;            // pictures that somebody needs to get from one door to the other
 const CROSSING = ['hub', 'door'];
 
-/** What somebody wants, from the little that is known about them. `hang` says that they came over to be with the others. */
-export function wishOf({ mood, doing, hang, away }) {
+/** What brings somebody to the living room, even if they don't hang out there: a game, a film or music. */
+export const pullOf = ({ mood, doing }) => (doing === 'arcade' || (!doing && mood === 'gaming') ? 'game' : { cinema: 'sofa', band: 'dance' }[doing] ?? null);
+
+/**
+ * What somebody wants, from the little that is known about them. `hang` says that they came over to be with
+ * the others, and `stay` that they went back to their desk, so nothing takes them away from it.
+ */
+export function wishOf({ mood, doing, hang, stay, away }) {
   if (mood === 'off') return 'gone';
   if (mood === 'asleep' || away) return 'nap'; // a PC can work hard without anybody there
-  if (doing === 'arcade' || (!doing && mood === 'gaming')) return 'game';
-  if (doing === 'cinema') return 'sofa';
-  if (doing === 'band') return 'dance';
+  const pull = pullOf({ mood, doing });
+  if (pull && (hang || !stay)) return pull;
   // A busy PC alone doesn't bring the laptop out: it can be rendering while its owner just talks
   if (hang) return ['lab', 'office', 'art'].includes(doing) ? 'hangWork' : ['library', 'radio'].includes(doing) ? 'hangPhone' : 'hang';
   return ['lab', 'office'].includes(doing) || (!doing && mood === 'busy') ? 'type' : 'desk';

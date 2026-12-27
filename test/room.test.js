@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { cleanDesk, cleanPerson, cleanShows, createDoing, createShowing, deskOf, kindsOf, MOST_SCREENS, PEOPLE, PLAIN_DESK, screensOf, toShows } from '../lib/desk.js';
-import { castOf, createActor, createWalkway, seatsFor, wishOf } from '../public/stage.js';
+import { castOf, createActor, createWalkway, pullOf, seatsFor, wishOf } from '../public/stage.js';
 import { placeScreens, screenDrawer } from '../public/screens.js';
 import { houseFor } from '../public/house.js';
 import { describeDesk, describeDoing, PEOPLE_NAMES } from '../public/words.js';
@@ -81,6 +81,14 @@ test('everyone does what their PC says, also friends who share only a mood', () 
   // Whoever hangs out plays, watches and dances there too, but sleeps at home
   assert.deepEqual([['calm', 'lab'], ['busy'], ['calm', 'arcade'], ['calm', 'band'], ['asleep', 'lab'], ['off']].map(([mood, doing]) => wishOf({ mood, doing, hang: true })), ['hangWork', 'hang', 'game', 'dance', 'nap', 'gone']);
   assert.deepEqual(['office', 'art', 'library', 'radio', null].map((doing) => wishOf({ mood: 'calm', doing, hang: true })), ['hangWork', 'hangWork', 'hangPhone', 'hangPhone', 'hang']);
+});
+
+test('whoever went back to the desk stays there, whatever they play or watch', () => {
+  const at = (who) => seatsFor(new Map([['me', wishOf(who)]]), undefined, new Set(who.hang ? ['me'] : [])).get('me')?.place;
+  for (const who of [{ mood: 'gaming', doing: 'arcade' }, { mood: 'gaming', doing: null }, { mood: 'calm', doing: 'cinema' }, { mood: 'calm', doing: 'band' }]) {
+    assert.ok(pullOf(who)); assert.equal(at(who), 'home'); assert.equal(at({ ...who, stay: true }), 'corner'); assert.equal(at({ ...who, stay: true, hang: true }), 'home', 'until they come over again');
+  }
+  for (const who of [{ mood: 'calm', doing: 'lab' }, { mood: 'gaming', doing: 'library' }, { mood: 'busy' }, { mood: 'asleep' }, { mood: 'off' }]) { assert.equal(pullOf(who), null); assert.equal(wishOf({ ...who, stay: true }), wishOf(who)); }
 });
 
 test('nobody shares a seat, and nobody loses one', () => {
