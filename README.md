@@ -84,7 +84,7 @@ Neighbrick has a second look. Right-click your building and choose **Look**, the
 **Room**. You get a window with a house that is cut open: a corner for everyone on your
 street, and a living room below that you share.
 
-![A house cut open. At the top are four small rooms, each with a desk and different screens, and people at two of them. Below is a living room where the other two sit on the sofa and play a game on the TV](docs/room.webp)
+![A house cut open. At the top are four small rooms, each with a desk and different screens, and people at two of them. Below is a living room where the other two sit on the sofa and play a game on the TV. Speech bubbles hang above three of them](docs/room.webp)
 
 Your corner has the screens you really have. Three screens on your desk are three screens
 in the room, in the same order, turned the same way and about as big. A laptop is a laptop.
@@ -101,6 +101,23 @@ The walls have the colour of your building, and the clock tells your time.
 
 The sofa has two seats and two people can dance. Whoever comes later stays at their desk.
 When a friend's PC is off, the lights in their corner are off too.
+
+### Chat
+
+Type in the bar at the bottom left of the living room, or just start typing. What you say
+appears in a bubble above your head, wherever you are in the house. The button next to
+the bar opens what was said in the last seven days, and counts what you missed.
+
+- Friends who look at their building instead of the room get your message as a sign above
+  the roof. Everyone on the street can read everything. There are no private messages.
+- If a friend's PC is off, they get your message when they come back, for up to 12 hours.
+  If your internet is gone, your message waits until it is back.
+- The free service that carries the messages allows 250 a day for each internet connection.
+  Moods, knocks and "still here" need some of them, so about 140 are left for the chat on
+  a quiet day. Lines that you type quickly after each other count as one. The room tells you when
+  only a few are left.
+
+### Who sees what
 
 Friends see your screens and what you are doing only if you turn on **Show my screens and
 what I'm doing** under **Street**. The room asks you once. What is on the screens in the
@@ -213,10 +230,13 @@ systems yet.
   glance. It is never the name of an app, or anything that is on your screens. What is sent
   is decided in [`lib/desk.js`](lib/desk.js). Who you are in the room is sent if you chose
   somebody.
-- Knocks and gifts can be seen by everyone on the street.
+- Knocks, gifts and the chat can be seen by everyone on the street. What you type is sent
+  when you press Enter, and nobody sees that you are typing.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
-  can't read them, but it can see your internet address, and when messages are sent.
+  can't read them, but it can see your internet address, and when messages are sent. It
+  keeps them for 12 hours, still encrypted. All have the same size, except when you write a
+  lot at once.
   Your neighbours can't see your address.
 - Anyone who has the invite can join, read the street and pretend to be someone on
   it. Treat it like a key.
@@ -232,8 +252,10 @@ systems yet.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
   hours, some of them per room ([`lib/life.js`](lib/life.js)), the trips and what they
   brought home ([`lib/trips.js`](lib/trips.js)), and, encrypted by Windows, your
-  street. The only dates in there are the day your building started and when your
-  residents leave and come back.
+  street with what was said in the last seven days, at most 200 lines. The only other dates
+  in there are the day your building started, when your residents leave and come back, and
+  when your neighbours last sent something. Leaving the street deletes the chat from your PC, but
+  not from your friends' PCs.
 
 To use your own [ntfy server](https://docs.ntfy.sh/install/), set `STREET_RELAY` to
 its `https://` address. Everyone on the street has to use the same one.

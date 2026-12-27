@@ -1,11 +1,13 @@
 // The other look of Neighbrick: a house where everyone on your street has a corner with their own screens,
 // and a living room they share. You see roughly what everyone is doing.
 import { PEOPLE, PLAIN_DESK } from '../lib/desk.js';
+import { joined, readingTime, spread } from './bubbles.js';
 import { HOUSE, houseFor } from './house.js';
 import { paintScreen } from './onscreen.js';
 import { createLayer, createPlayer, loadPerson } from './player.js';
 import { screenDrawer } from './screens.js';
 import { castOf, createActor, createWalkway, seatsFor, wishOf } from './stage.js';
+import { createTalk } from './talk.js';
 import { describeDesk, describeDoing } from './words.js';
 
 const $ = (id) => document.getElementById(id);
@@ -109,6 +111,74 @@ function paintHome() {
   });
 }
 
+// What they say ------------------------------------------------------------------
+
+// Where a head is in a corner, in the steps of its picture
+const HEADS = { nap: [185, 214], desk: [240, 158], away: [240, 190] };
+
+/** The point a bubble comes from, and how much space it has there. */
+function mouthOf(r) {
+  const at = r.shown && r.point, part = box.w / HOUSE;
+  if (at?.home) return { x: at.x, y: at.y - (r.bubble?.name ?? 20) - 11, from: 0, to: box.w, top: house.home.y * part, wide: Math.min(300, box.w * 0.34) };
+  const c = r.corner, [hx, hy] = at ? [at.x, at.y] : HEADS.away.map((v, i) => ((i ? c.y : c.x) + v * c.k) * part);
+  return { x: hx, y: hy - 11, from: c.x * part, to: (c.x + c.w) * part, top: c.y * part, wide: c.w * part - 12 };
+}
+
+function hush(r) { r.bubble?.element.remove(); r.bubble = null; }
+
+function speak(r, { text, at, waiting }) {
+  const now = performance.now(), all = joined(r.bubble?.text, text), stays = readingTime(all);
+  if (!r.bubble) {
+    const element = document.createElement('div');
+    element.className = 'bubble'; element.append(document.createElement('p')); element.firstChild.dir = 'auto';
+    element.addEventListener('click', () => { hush(r); talk.open(); });
+    $('heads').append(element);
+    r.bubble = { element };
+  }
+  Object.assign(r.bubble, { text: all, at, until: now + stays });
+  r.bubble.element.firstChild.textContent = all;
+  r.bubble.element.classList.toggle('waiting', waiting);
+  measure(r);
+}
+
+/** How big a bubble is depends on the size of the window and on the space above the head. */
+function measure(r) {
+  if (!r.bubble) return;
+  r.bubble.name = r.head.offsetHeight || 20;
+  const { element } = r.bubble, { y, top, wide } = mouthOf(r), line = parseFloat(getComputedStyle(element).lineHeight), words = document.createRange();
+  element.style.maxWidth = `${Math.max(70, wide).toFixed(0)}px`;
+  element.style.setProperty('--rows', Math.max(1, Math.min(5, Math.floor((y - top - 18) / line))));
+  // Only as wide as its longest line
+  element.style.width = '';
+  words.selectNodeContents(element.firstChild);
+  const rows = [...words.getClientRects()], edges = element.offsetWidth - element.firstChild.offsetWidth;
+  if (rows.length > 1) element.style.width = `${Math.ceil(Math.max(...rows.map((b) => b.right)) - Math.min(...rows.map((b) => b.left))) + edges + 1}px`;
+  r.bubble.w = element.offsetWidth; r.bubble.h = element.offsetHeight; r.bubble.home = r.point?.home ?? false;
+}
+
+function hangBubbles() {
+  const now = performance.now(), speaking = [...residents.values()].filter((r) => r.bubble);
+  if (!speaking.length) return;
+  for (const r of speaking) { if (now > r.bubble.until) hush(r); else if (r.bubble.home !== (r.point?.home ?? false)) measure(r); }
+  const places = spread(speaking.filter((r) => r.bubble).map((r) => ({ id: r, ...mouthOf(r), w: r.bubble.w, h: r.bubble.h, at: r.bubble.at })));
+  for (const [r, { left, top, tail }] of places) {
+    const { style, classList } = r.bubble.element;
+    style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+    classList.toggle('high', tail === null);
+    if (tail !== null) style.setProperty('--tail', `${tail.toFixed(1)}px`);
+  }
+}
+
+const talk = createTalk({ onSaid(lines) {
+  for (const line of lines) { const r = residents.get(line.from ?? 'me'); if (r) speak(r, line); }
+  hangBubbles();
+} });
+/** Your own words are grey until they are on their way. */
+function sentNow({ lines }) {
+  const mine = residents.get('me')?.bubble;
+  if (mine && !lines.some((l) => l.from === null && l.waiting)) mine.element.classList.remove('waiting');
+}
+
 // The people ---------------------------------------------------------------------
 
 function sayWho(r) {
@@ -140,7 +210,7 @@ function moveIn(who) {
 }
 
 function moveOut(r) {
-  r.player?.stop(); r.item.remove(); r.head.remove(); layer?.forget(r);
+  r.player?.stop(); r.item.remove(); r.head.remove(); hush(r); layer?.forget(r);
   r.gone = true;
 }
 
@@ -188,6 +258,7 @@ function show(next) {
   for (; i < house.corners.length; i++) { place(list.children[i].firstChild, house.corners[i]); list.children[i].querySelector('b').textContent = people.length < MOST_PEOPLE ? 'Invite a friend' : 'The street is full'; }
   if (house.height !== shape || !show.told) { show.told = true; window.pc.roomShape(house.height / HOUSE); fit(); }
   $('signs').style.top = `${(house.home.y + 8) / house.height * 100}%`; // on the ceiling of the living room
+  $('house').style.setProperty('--home', `${house.home.h / HOUSE * box.w}px`);
 
   $('news').hidden = !data.news; $('news').textContent = data.news;
   $('update').hidden = !data.update || !$('news').hidden;
@@ -210,16 +281,21 @@ function step() {
     if (still.matches) r.settled = true;
     if (!r.painted || r.painted.lit !== isLit(r)) paintCorner(r);
   }
-  if (!changed) return;
+  if (!changed) { hangBubbles(); return; }
   const list = [];
   for (const r of residents.values()) {
-    if (!r.shown) { r.head.hidden = true; continue; }
+    if (!r.shown) { r.head.hidden = true; r.point = null; continue; }
     const { clip, i } = r.shown, c = room.clips[clip], home = clip.startsWith('home/'), into = home ? house.home : r.corner, [x, y] = c.at[i] ?? c.at[0];
     list.push({ id: r, x: into.x + x * into.k, y: into.y + y * into.k, w: c.w * into.k, h: c.h * into.k, rows: c.h, z: home ? c.z[i] ?? c.z[0] : -99 });
     r.head.hidden = !home;
-    if (home) { const [hx, hy] = c.head[i] ?? c.head[0]; r.head.style.transform = `translate(${((into.x + hx * into.k) / HOUSE * box.w).toFixed(1)}px, ${((into.y + hy * into.k) / house.height * box.h).toFixed(1)}px) translate(-50%, -100%)`; }
+    const what = clip.split('/')[1], [hx, hy] = home ? c.head[i] ?? c.head[0] : HEADS[what.startsWith('nap') && !what.includes('>') ? 'nap' : 'desk'];
+    // Whoever walks through a corner is not at the desk
+    const across = !home && what.includes('out') ? x + c.w / 2 : hx;
+    r.point = { home, x: (into.x + across * into.k) / HOUSE * box.w, y: (into.y + hy * into.k) / house.height * box.h };
+    if (home) r.head.style.transform = `translate(${r.point.x.toFixed(1)}px, ${r.point.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
   layer.draw(list.sort((a, b) => a.z - b.z), HOUSE, house.height);
+  hangBubbles();
 }
 
 /** What moves on the screens. Four times a second is enough for games and films, less for the rest. */
@@ -250,11 +326,13 @@ function fit() {
   const shape = house.height / HOUSE, near = Math.abs(innerWidth * shape - innerHeight) < 4;
   box = near ? { w: innerWidth, h: innerHeight } : { w: Math.min(innerWidth, innerHeight / shape), h: Math.min(innerHeight, innerWidth * shape) };
   Object.assign($('house').style, { width: `${box.w}px`, height: `${box.h}px` });
+  $('house').style.setProperty('--home', `${house.home.h / HOUSE * box.w}px`);
   const width = Math.round(box.w * devicePixelRatio), height = Math.round(box.h * devicePixelRatio);
   if (places.width === width && places.height === height) return;
   for (const canvas of [places, $('people')]) { canvas.width = width; canvas.height = height; }
   scale = width / HOUSE;
   paintAll();
+  for (const r of residents.values()) measure(r);
   for (const r of residents.values()) if (still.matches) { r.player?.restart(); r.player?.actor.go(r.seat, true); r.settled = false; }
 }
 window.addEventListener('resize', fit);
@@ -267,8 +345,9 @@ $('restart').addEventListener('click', () => { $('update').querySelector('span')
 $('later').addEventListener('click', () => { $('update').hidden = true; window.pc.updateLater(); });
 $('share-yes').addEventListener('click', () => { $('share').hidden = true; window.pc.shareDesk(true); });
 $('share-no').addEventListener('click', () => { $('share').hidden = true; window.pc.shareDesk(false); });
-window.addEventListener('contextmenu', (event) => { if (event.defaultPrevented) return; event.preventDefault(); window.pc.openMenu(); });
+window.addEventListener('contextmenu', (event) => { if (event.defaultPrevented || event.target.closest('#words, #lines')) return; event.preventDefault(); window.pc.openMenu(); });
 
 fit();
+window.pc.onChat((chat) => { talk.show(chat); sentNow(chat); });
 window.pc.onRoom(show);
 requestAnimationFrame(tick);

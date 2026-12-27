@@ -49,14 +49,14 @@ test('two friends see each other, and only mood, floors, parts, colour, name, op
   b.show({ mood: 'calm', floors: 6, name: '' });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true } });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, talks: true });
   assert.equal(ada.id, a.me);
   assert.equal(a.neighbours()[0].color, null);
   // Somebody who doesn't share their desk, or has an older version
   assert.deepEqual([a.neighbours()[0].person, a.neighbours()[0].doing, a.neighbours()[0].desk], [null, null, null]);
   for (const { topic, body } of relay.log) {
     const message = unseal(keysFor(secret), body);
-    assert.deepEqual(Object.keys(message).sort(), ['at', 'color', 'desk', 'doing', 'finds', 'floors', 'id', 'mood', 'name', 'parts', 'person', 'rooms', 'v']);
+    assert.deepEqual(Object.keys(message).sort(), ['at', 'color', 'desk', 'doing', 'finds', 'floors', 'id', 'mood', 'name', 'parts', 'person', 'rooms', 'talks', 'v']);
     assert.deepEqual(Object.keys(message.parts).sort(), ['arcade', 'cafe', 'garden', 'workshop']);
     assert.deepEqual(Object.keys(message.rooms).sort(), ['arcade', 'art', 'band', 'cinema', 'lab', 'library', 'office', 'radio']);
     assert.doesNotMatch(topic + body, /busy|Ada|secret/);

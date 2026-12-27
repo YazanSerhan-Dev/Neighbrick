@@ -139,6 +139,12 @@ export function visitNews({ what, name, late }) {
   return what === 'knock' ? `${who} knocked${late ? ' while you were out' : ''}` : `${who} left you ${GIFTS[what]}`;
 }
 
+/** Somebody said something while you look at the building instead of the room. */
+export function chatNews({ name, text, late }) {
+  const who = name || 'A neighbour', letters = [...text];
+  return late ? `${who} wrote in the room while you were out` : `${who}: ${letters.length > 90 ? `${letters.slice(0, 89).join('').trim()}…` : text}`;
+}
+
 /** One line for the list of the last day. Null means you. */
 export function visitLine({ from, to, what }, nameOf) {
   const who = from === null ? 'You' : nameOf(from), whom = to === null ? 'you' : nameOf(to);

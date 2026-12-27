@@ -3,7 +3,7 @@ import http from 'node:http';
 
 export async function startFakeRelay() {
   const topics = new Map();
-  const relay = { log: [], refuse: 0 };
+  const relay = { log: [], refuse: 0, left: null, resets: 3600 };
   const topic = (name) => topics.get(name) ?? topics.set(name, { messages: [], listeners: new Set() }).get(name);
   const event = (type, more) => `${JSON.stringify({ id: String(Math.random()), time: Math.floor(Date.now() / 1000), event: type, ...more })}\n`;
   const server = http.createServer(async (req, res) => {
@@ -17,6 +17,7 @@ export async function startFakeRelay() {
       const t = topic(path);
       t.messages.push(text);
       for (const listener of t.listeners) listener.write(text);
+      if (relay.left !== null) res.setHeader('ratelimit', `"requests";r=59;t=5, "messages";r=${--relay.left};t=${relay.resets}`);
       return res.end(text);
     }
     const t = topic(path.replace(/\/json$/, ''));

@@ -12,7 +12,7 @@ import { onlyOpen, ROOMS, roomsGrown } from '../lib/rooms.js';
 import { NO_FINDS } from '../lib/trips.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, roomNews, tripNews, visitNews } from '../public/words.js';
+import { chatNews, deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, roomNews, tripNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife, openTrips } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, ROOM, roomBounds, sameScreen, SIZES, windowSize } from './place.js';
@@ -21,12 +21,13 @@ import { loadStreet, saveStreet } from './street-file.js';
 import { createUpdates } from './updates.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
-const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
+const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
 let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '', look: 'building', roomSpot: null, roomInFront: false, person: null, shareDesk: false, askedToShare: false };
 let building = null;
 let room = null;        // the other look: a window with everyone's corner and the living room
+let chatShown = '';     // what the room already knows of the chat
 let roomShape = 0.82;   // how high it is for its width, which depends on how many people live there
 let battery;            // not known until the sensors have said something
 let readings = 0;
@@ -87,10 +88,22 @@ const shown = () => preview ?? live;
 const neighbours = () => street?.neighbours() ?? [];
 const visits = () => street?.visits() ?? [];
 
-const NEWS_SECONDS = 20;
-function announce(...texts) {
-  news = [...news, ...texts.map((text) => ({ text, left: NEWS_SECONDS }))].slice(-5);
+const NEWS_SECONDS = 20, CHAT_SECONDS = 8;
+function announce(...texts) { putUp(texts.map((text) => ({ text, left: NEWS_SECONDS }))); }
+function putUp(signs) {
+  news = [...news, ...signs].slice(-5);
   refresh();
+}
+
+/** Somebody said something. The room shows it by itself, but the building needs a sign. */
+function onChat(lines) {
+  if (settings.look === 'room') {
+    if (!room || room.isFocused() || !canBeSeen(room) && !room.isMinimized()) return;
+    room.flashFrame(true); // the button on the taskbar lights up until you look
+    return;
+  }
+  const texts = lines.map(chatNews);
+  putUp(texts.filter((text, i) => !(lines[i].late && (texts.indexOf(text) < i || news.some((n) => n.text === text)))).map((text) => ({ text, left: CHAT_SECONDS, chat: true })));
 }
 
 /** Your real screens. Not known in the first moments, because a laptop looks like any other PC until then. */
@@ -151,6 +164,7 @@ function enterStreet(secret, saved) {
     secret, saved, relay: RELAY,
     onChange: () => { avoidSameColor(); keepStreet(); refresh(); sendStreetToDetails(); },
     onVisit: (visit) => announce(visitNews(visit)),
+    onChat,
   });
   keepStreet();
   tellStreet();
@@ -226,6 +240,17 @@ function sendRoom() {
     update: updateToOffer(),
     askToShare: neighbours().length > 0 && !settings.shareDesk && !settings.askedToShare,
   });
+  sendChat();
+}
+
+/** What was said, and whether you can say more. Only when something about it has changed. */
+function sendChat() {
+  const others = neighbours();
+  const chat = { on: others.length > 0, lines: street?.lines() ?? [], left: street?.linesLeft ?? null, cannot: others.filter((n) => !n.talks).map((n) => n.name || 'A neighbour') };
+  const now = JSON.stringify(chat);
+  if (now === chatShown) return;
+  chatShown = now;
+  room.webContents.send('chat', chat);
 }
 
 const ASK_AGAIN_MS = 24 * 60 * 60_000;
@@ -367,6 +392,12 @@ function openRoom() {
   room.on('moved', keepSpot);
   room.on('resized', keepSpot);
   room.on('session-end', () => keepAll());
+  room.on('focus', () => mine.flashFrame(false));
+  // A right-click on text. Everywhere else the page asks for the app's own menu
+  room.webContents.on('context-menu', (_event, { isEditable, selectionText }) => {
+    const items = [...(isEditable ? [{ role: 'cut' }] : []), ...(isEditable || selectionText ? [{ role: 'copy' }] : []), ...(isEditable ? [{ role: 'paste' }] : [])];
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: mine });
+  });
   // Closed by you, not by us: then it stays closed until you open it again
   room.on('closed', () => { if (room !== mine) return; room = null; if (!leaving) setSetting('visible', false); });
   room.once('ready-to-show', () => { if (room === mine) quietly ? mine.showInactive() : mine.show(); });
@@ -421,6 +452,7 @@ function setSetting(key, value) {
 
 function setLook(look) {
   settings.visible = true;
+  if (look === 'room') news = news.filter((n) => !n.chat); // the room has its own chat
   setSetting('look', look === 'room' ? 'room' : 'building');
   refresh();
 }
@@ -510,7 +542,9 @@ ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgno
 ipcMain.on('open-details', (event, at) => { if (fromLook(event)) openDetails(['event', 'street'].includes(at) ? at : 'inside'); });
 ipcMain.on('open-menu', (event) => { if (fromLook(event)) tray?.popUpContextMenu(menu); });
 ipcMain.on('open-visit-menu', (event, id) => { if (fromLook(event)) openVisitMenu(id); });
-ipcMain.on('room-ready', (event) => { if (from(event, room)) sendRoom(); });
+ipcMain.on('room-ready', (event) => { if (from(event, room)) { chatShown = ''; sendRoom(); } });
+ipcMain.handle('say', (event, text) => from(event, room) && typeof text === 'string' && street !== null && street.say(text));
+ipcMain.on('chat-read', (event) => { if (from(event, room)) street?.read(); });
 ipcMain.on('room-shape', (event, shape) => {
   if (!from(event, room) || !(shape > 0.3 && shape < 2)) return;
   if (Math.abs(shape - roomShape) < 0.001) return;
@@ -660,6 +694,7 @@ else {
     // Only two files talk to the outside: lib/street.js, while you are on a street, and
     // desktop/updates.js, which looks for new versions unless you turn that off.
     session.defaultSession.webRequest.onBeforeRequest((request, done) => done({ cancel: !/^(file|devtools|data|blob|neighbrick):/.test(request.url) }));
+    session.defaultSession.setSpellCheckerEnabled(false); // it would download lists of words
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
 
     servePages();

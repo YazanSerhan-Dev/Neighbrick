@@ -17,6 +17,16 @@
     <div id="update" class="sign" role="status" hidden><span>Update ready</span> <button type="button" id="restart">Restart</button> <button type="button" class="plain" id="later">Later</button></div>
     <div id="share" class="sign" role="status" hidden><span>Friends can’t see your screens yet, or what you’re doing.</span> <button type="button" id="share-yes">Show them</button> <button type="button" class="plain" id="share-no">Not now</button></div>
   </div>
+  <section id="chat" aria-label="Chat" hidden>
+    <ol id="lines" tabindex="0" aria-label="What was said" hidden></ol>
+    <p id="chat-note" role="status" hidden></p>
+    <form id="say" autocomplete="off">
+      <button type="button" id="talk" aria-controls="lines" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4.5 3.5V14H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg><b id="unread" hidden></b></button>
+      <input id="words" type="text" dir="auto" placeholder="Say something" aria-label="Say something" enterkeyhint="send">
+      <button type="submit">Send</button>
+    </form>
+  </section>
+  <p id="heard" class="only-heard" aria-live="polite"></p>
 </main>
 <div id="tools">
   <button type="button" id="menu" aria-label="Menu" title="Menu">⋯</button>
