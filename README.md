@@ -62,7 +62,7 @@ the room for whatever you are using, and the lights go on there.
 
 | You use | Room |
 | --- | --- |
-| A web browser | Library |
+| A web browser | Library. A video in it counts for the cinema, a call for the radio station |
 | Chats and calls | Radio station |
 | Games | Arcade |
 | Music apps, also in the background | Music cellar, where a band plays along |
@@ -71,10 +71,9 @@ the room for whatever you are using, and the lights go on there.
 | Video apps | Cinema |
 | Drawing, photo and video editing | Art studio |
 
-A room opens after 15 minutes and gets bigger after 8 and 50 hours. Everything in a web
-browser counts for the library. The app knows the most common programs. The others have
-no room yet, and you can add them to the list in
-[`lib/windows-sensors.ps1`](lib/windows-sensors.ps1).
+A room opens after 15 minutes and gets bigger after 8 and 50 hours. The app knows the most
+common programs, and the games that Windows knows. The others have no room yet, and you can
+add them to the list in [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1).
 
 Under **Rooms** you can look a year ahead and tick the rooms that friends may visit.
 
@@ -84,23 +83,37 @@ Neighbrick has a second look. Right-click your building and choose **Look**, the
 **Room**. You get a window with a house that is cut open: a corner for everyone on your
 street, and a living room below that you share.
 
-![A house cut open. At the top are four small rooms, each with a desk and different screens, and people at two of them. Below is a living room where the other two sit on the sofa and play a game on the TV. Speech bubbles hang above three of them](docs/room.webp)
+![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Speech bubbles hang above three of them](docs/room.webp)
 
 Your corner has the screens you really have. Three screens on your desk are three screens
 in the room, in the same order, turned the same way and about as big. A laptop is a laptop.
-The walls have the colour of your building, and the clock tells your time.
+Each one shows the kind of app that is really on it: a game here, a chat there. The walls
+have the colour of your building, and the clock tells your time.
 
 | You use | In the room you |
 | --- | --- |
 | Games | Sit on the sofa and play |
-| Video apps | Sit on the sofa and watch |
+| Video apps, or a video in your browser | Sit on the sofa and watch |
 | Music apps | Dance |
 | Coding tools, documents and mail | Type at your desk |
 | Anything else | Sit at your desk |
-| Nothing for ten minutes | Fall asleep at your desk |
+| Nothing for ten minutes, unless a video plays | Fall asleep at your desk |
+
+It has to last for about 20 seconds, so nobody runs around for a glance at a message.
+Looking through your games in Steam isn't playing yet. A friend's PC says at once when
+they come over to the living room, and other changes every two minutes at most.
 
 The sofa has two seats and two people can dance. Whoever comes later stays at their desk.
 When a friend's PC is off, the lights in their corner are off too.
+
+### Hang out
+
+Press **Hang out** at the bottom of the living room, and you get up from your desk and join
+the others there. There is a place for all seven of you: on the sofa, in the armchair, at
+the window, by the record player and on the rug. You still do there what you do on your PC:
+with a laptop on your knees if you code, write or draw, with your phone if you chat or
+browse, and otherwise you just talk. Your friends see you come in a few seconds later. **Back to my desk** takes you back, and so does
+closing the room. After ten minutes without touching the PC you go and sleep at your desk.
 
 ### Chat
 
@@ -120,8 +133,8 @@ the bar opens what was said in the last seven days, and counts what you missed.
 ### Who sees what
 
 Friends see your screens and what you are doing only if you turn on **Show my screens and
-what I'm doing** under **Street**. The room asks you once. What is on the screens in the
-room is always made up, it only shows the kind of app.
+what I'm doing** under **Street**. The room asks you once. The pictures on the screens in
+the room are always made up. They show the kind of app, never what is really in it.
 
 Click your corner to go inside your building, or a friend's corner to visit them. Drag the
 living room to move the window, and choose under **You in the room** who you want to be.
@@ -196,9 +209,9 @@ It also has a mood:
 
 - **Calm:** not much is happening.
 - **Busy:** the processor is working hard.
-- **Gaming:** the app in front is using a lot of graphics power. This is a guess,
-  so other heavy 3D apps can light the arcade sign too.
-- **Asleep:** nobody has touched the PC for ten minutes.
+- **Gaming:** a game is in front, or an unknown app that uses a lot of graphics power. That
+  is a guess, so other heavy 3D apps can light the arcade sign too.
+- **Asleep:** nobody has touched the PC for ten minutes, and no video is playing.
 
 It is made for Windows. Gaming, sleep, cars and stepping aside don't work on other
 systems yet.
@@ -211,7 +224,7 @@ systems yet.
 - The app looks for a new version on GitHub every six hours. GitHub can see your
   internet address then, like any website you visit. You can turn this off under
   **My PC**.
-- On a street, your neighbours see your mood, your number of floors, the parts and
+- On a street, your neighbours see your mood, whether you are away, your number of floors, the parts and
   colour of your building, the name you typed, if any, and the rooms you opened to
   visitors. All rooms are closed at first, and so is the museum. Friends never see
   where your residents are or what they are called. What is sent is decided in
@@ -225,11 +238,11 @@ systems yet.
   much. They don't see when you are in it, and nothing tells them about closed rooms.
 - Friends see your screens and what kind of app you use only after you turn on **Show my
   screens and what I'm doing**. Then they get how many screens you have, how they stand and
-  their size in steps of 128 pixels, whether it is a laptop, and one word like `lab` for any
-  coding tool. That word is sent after you have used such an app for a while, not for every
-  glance. It is never the name of an app, or anything that is on your screens. What is sent
-  is decided in [`lib/desk.js`](lib/desk.js). Who you are in the room is sent if you chose
-  somebody.
+  their size in steps of 128 pixels, whether it is a laptop, one word like `lab` for any
+  coding tool that you use, and the same for the app on each screen. That is sent after an
+  app was there for a while, not for every glance. It is never the name of an app, or
+  anything that is in it. What is sent is decided in [`lib/desk.js`](lib/desk.js). Who you are in the room is sent if you chose
+  somebody, and also that you hang out when you press that button.
 - Knocks, gifts and the chat can be seen by everyone on the street. What you type is sent
   when you press Enter, and nobody sees that you are typing.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
@@ -242,10 +255,12 @@ systems yet.
   it. Treat it like a key.
 - App names are never saved, shown or sent, and window titles are never read. A small
   script, [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), looks at which app is in
-  front and passes on only its room, such as `library` for any web browser. It also
-  checks how much graphics power that app uses, whether it fills the screen, whether a
-  music app is making sound, and how warm and how full your PC is. Besides the room, it
-  passes on only numbers, true or false, and disk letters.
+  front and which one is on each screen, and passes on only their rooms, such as `library`
+  for a web browser. It also checks how much graphics power the app in front uses, whether
+  it fills the screen, and how warm and how full your PC is. To tell a video from a page and
+  a call from a chat, it looks at which apps are making sound, showing a film or using the
+  microphone. It never listens, and never looks at the page. Besides the rooms, it passes on
+  only numbers, true or false, and disk letters.
 - Trouble with your PC is never sent to anyone. If you press **See what's big**,
   [`lib/windows-space.ps1`](lib/windows-space.ps1) adds up the sizes of your folders.
   You see their names in the window, and the app forgets them when you close it.

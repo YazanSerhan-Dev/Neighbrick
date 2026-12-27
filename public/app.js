@@ -142,7 +142,7 @@ function show() {
   const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open), finds: data.life.open.includes('museum') ? finds : NO_FINDS };
   const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen), ...(seen.desk ? [describeDesk({ own: true, desk: seen.desk }).replace('Your real desk: ', '')] : []), ...(seen.doing && seen.mood !== 'asleep' ? [describeDoing(seen)] : [])].join(', ')}”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen), ...(seen.desk ? [describeDesk({ own: true, desk: seen.desk, shows: seen.shows }).replace('Your real desk: ', '')] : []), ...(seen.doing && seen.mood !== 'asleep' ? [describeDoing(seen)] : [])].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
   scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, finds, trips: live?.trips, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');

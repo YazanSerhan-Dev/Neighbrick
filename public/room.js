@@ -1,7 +1,7 @@
 // The other look of Neighbrick: a house where everyone on your street has a corner with their own screens,
 // and a living room they share. You see roughly what everyone is doing.
-import { PEOPLE, PLAIN_DESK } from '../lib/desk.js';
-import { joined, readingTime, spread } from './bubbles.js';
+import { kindsOf, PEOPLE, PLAIN_DESK } from '../lib/desk.js';
+import { joined, readingTime, spread, stack } from './bubbles.js';
 import { HOUSE, houseFor } from './house.js';
 import { paintScreen } from './onscreen.js';
 import { createLayer, createPlayer, loadPerson } from './player.js';
@@ -66,17 +66,22 @@ function paintFree(i) {
 const isLit = (r) => !(r.wish === 'gone' && (!r.player || r.player.actor.away));
 const atDesk = (r) => { const at = r.player?.actor.at; return at?.place === 'corner' && ['desk', 'type'].includes(at.spot); };
 
+/** What is on somebody's screens: the kind of app that is really there. Older versions say only what is in front. */
+function onScreensOf(r) {
+  if (!isLit(r) || r.wish === 'nap') return [];
+  return kindsOf(r.who.shows) ?? (atDesk(r) ? [r.who.doing ?? null] : []);
+}
+
 function paintCorner(r) {
   const { who, corner } = r, desk = who.desk ?? PLAIN_DESK, lit = isLit(r);
   const image = picture(`${desk.tower ? 'pc' : 'laptop'}-${lit ? '' : 'dark-'}${who.color ?? PLAIN_COLOR}`);
   if (!image) return;
-  // The first screen shows what kind of thing they are doing, but only while they sit in front of it
-  const doing = lit && atDesk(r) ? who.doing ?? null : null, now = performance.now() / 1000, sharp = Math.max(1, Math.min(2.5, scale * corner.k * 1.4));
+  const kinds = onScreensOf(r), now = performance.now() / 1000, sharp = Math.max(1, Math.min(2.5, scale * corner.k * 1.4));
   inside(corner, () => {
     ink.drawImage(image, 0, 0, room.corner.w, room.corner.h);
     desks.draw(ink, desk, (i, w, h) => {
       if (!lit) return null;
-      const width = Math.round(w * 210 * sharp), height = Math.round(h * 210 * sharp), shows = i === 0 ? doing : null;
+      const width = Math.round(w * 210 * sharp), height = Math.round(h * 210 * sharp), shows = kinds[i] ?? null;
       const canvas = (r.canvases[i] ??= document.createElement('canvas'));
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; canvas.scale = sharp; canvas.shows = undefined; }
       if (shows !== null || canvas.shows !== shows) { paintScreen(canvas, shows, now + corner.x, (who.color ?? 0) + i); canvas.shows = shows; }
@@ -84,7 +89,7 @@ function paintCorner(r) {
     });
     if (!lit) { ink.fillStyle = 'rgba(14,10,38,.38)'; ink.fillRect(0, 0, room.corner.w, room.corner.h); }
   });
-  r.painted = { doing, lit };
+  r.painted = { kinds: kinds.join(), lit };
 }
 
 const tvCanvas = Object.assign(document.createElement('canvas'), { scale: 2 });
@@ -92,7 +97,7 @@ tvCanvas.width = 600; tvCanvas.height = 338;
 let onTv = null, clockAt = -1;
 function whatIsOn() {
   const there = [...residents.values()].map((r) => r.player?.actor.at).filter((at) => at?.place === 'home').map((at) => at.spot);
-  return there.some((s) => s.startsWith('game')) ? 'arcade' : there.some((s) => s.startsWith('sofa')) ? 'cinema' : null;
+  return there.some((s) => s.startsWith('game')) ? 'arcade' : there.some((s) => /^sofa\d$/.test(s)) ? 'cinema' : null; // not for somebody with a laptop
 }
 function paintHome() {
   const image = picture('home');
@@ -183,7 +188,7 @@ function sentNow({ lines }) {
 
 function sayWho(r) {
   const { who, tag } = r, name = who.own ? 'You' : who.name || 'A neighbour', doing = describeDoing(who);
-  tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = doing;
+  tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = doing.replace('hanging out, ', ''); // the empty chair says it too
   r.head.textContent = name;
   r.button.title = describeDesk(who);
   r.button.setAttribute('aria-label', `${name}, ${doing}. ${describeDesk(who)}`);
@@ -223,7 +228,7 @@ async function dress(r, person) {
   const at = r.player?.actor.at ?? null;
   r.player?.stop();
   const actor = createActor(key(r.who), room.clips, walkway);
-  actor.go(/^(desk|type|nap|(sofa|game|dance)\d)$/.test(at?.spot) ? at : r.seat, true);
+  actor.go(at && room.clips[`${at.place}/${at.spot}`] ? at : r.seat, true); // unless they were in a doorway
   actor.go(r.seat);
   r.player = createPlayer(actor, theirs, room.codec, trouble);
   r.shown = null; r.settled = false;
@@ -242,7 +247,7 @@ function show(next) {
   for (const [id, r] of residents) if (!people.some((p) => key(p) === id)) { moveOut(r); residents.delete(id); }
   const cast = castOf(people.map((p) => ({ id: p.id, person: p.person })), PEOPLE.length);
   residents = new Map(people.map((p) => { const r = residents.get(key(p)) ?? moveIn(p); r.who = p; return [key(p), r]; }));
-  seats = seatsFor(new Map([...residents].map(([id, r]) => [id, (r.wish = wishOf(r.who))])), seats);
+  seats = seatsFor(new Map([...residents].map(([id, r]) => [id, (r.wish = wishOf(r.who))])), seats, new Set([...residents].filter(([, r]) => r.who.hang).map(([id]) => id)));
   let i = 0;
   const list = $('corners');
   for (const [id, r] of residents) {
@@ -260,6 +265,7 @@ function show(next) {
   $('signs').style.top = `${(house.home.y + 8) / house.height * 100}%`; // on the ceiling of the living room
   $('house').style.setProperty('--home', `${house.home.h / HOUSE * box.w}px`);
 
+  $('hang').hidden = false; $('hang').textContent = data.me.hang ? 'Back to my desk' : 'Hang out'; $('hang').classList.toggle('there', data.me.hang);
   $('news').hidden = !data.news; $('news').textContent = data.news;
   $('update').hidden = !data.update || !$('news').hidden;
   $('share').hidden = !data.askToShare || !$('news').hidden || !$('update').hidden;
@@ -292,10 +298,20 @@ function step() {
     // Whoever walks through a corner is not at the desk
     const across = !home && what.includes('out') ? x + c.w / 2 : hx;
     r.point = { home, x: (into.x + across * into.k) / HOUSE * box.w, y: (into.y + hy * into.k) / house.height * box.h };
-    if (home) r.head.style.transform = `translate(${r.point.x.toFixed(1)}px, ${r.point.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
+  hangNames();
   layer.draw(list.sort((a, b) => a.z - b.z), HOUSE, house.height);
   hangBubbles();
+}
+
+function hangNames() {
+  const here = [...residents.values()].filter((r) => r.point?.home), lifts = stack(here.map((r) => ({ id: r, x: r.point.x, y: r.point.y, w: r.head.offsetWidth, h: r.head.offsetHeight, lift: r.lift ?? 0 })));
+  for (const r of residents.values()) {
+    if (!lifts.has(r)) { r.lift = 0; continue; }
+    r.lift = still.matches ? lifts.get(r) : (r.lift ?? 0) + (lifts.get(r) - (r.lift ?? 0)) * 0.2;
+    r.point.y -= r.lift;
+    r.head.style.transform = `translate(${r.point.x.toFixed(1)}px, ${r.point.y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
 }
 
 /** What moves on the screens. Four times a second is enough for games and films, less for the rest. */
@@ -304,9 +320,9 @@ function refreshScreens() {
   if (!data) return;
   turn++;
   for (const r of residents.values()) {
-    const doing = isLit(r) && atDesk(r) ? r.who.doing ?? null : null;
-    if (r.painted && doing !== r.painted.doing) paintCorner(r);
-    else if (doing && !still.matches && (LIVELY.includes(doing) || turn % 2 === 0)) paintCorner(r);
+    const kinds = onScreensOf(r);
+    if (r.painted && kinds.join() !== r.painted.kinds) paintCorner(r);
+    else if (kinds.some(Boolean) && !still.matches && (kinds.some((k) => LIVELY.includes(k)) || turn % 2 === 0)) paintCorner(r);
   }
   const on = whatIsOn();
   if (on !== onTv || (on && !still.matches) || new Date().getMinutes() !== clockAt) paintHome();
@@ -339,6 +355,7 @@ window.addEventListener('resize', fit);
 still.addEventListener('change', () => { for (const r of residents.values()) { r.player?.restart(); r.player?.actor.go(r.seat, true); r.settled = false; } });
 if (!layer) { troubles = 99; trouble(); }
 
+$('hang').addEventListener('click', () => window.pc.hangOut(!data.me.hang));
 $('menu').addEventListener('click', () => window.pc.openMenu());
 $('close').addEventListener('click', () => window.pc.closeRoom());
 $('restart').addEventListener('click', () => { $('update').querySelector('span').textContent = 'Restarting…'; window.pc.updateNow(); });

@@ -45,18 +45,19 @@ test('messages can only be read with the invite, and changed ones are refused', 
 test('two friends see each other, and only mood, floors, parts, colour, name, open rooms, finds and what the room needs are sent', async (t) => {
   const { relay, secret, join } = await onStreet(t);
   const a = join(), b = join();
-  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4, rooms: { library: 2, app: 'secret' }, room: 'library', music: true, finds: '300000', trips: { trip: { to: 'sea' } }, person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true, name: 'secret' } });
-  b.show({ mood: 'calm', floors: 6, name: '' });
+  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4, rooms: { library: 2, app: 'secret' }, room: 'library', music: true, finds: '300000', trips: { trip: { to: 'sea' } }, person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true, name: 'secret' }, shows: '62', away: 1, hang: true });
+  b.show({ mood: 'calm', floors: 6, name: '', hang: 'yes' });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, talks: true });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, shows: '62', away: false, hang: true, talks: true });
   assert.equal(ada.id, a.me);
   assert.equal(a.neighbours()[0].color, null);
+  assert.equal(a.neighbours()[0].hang, false);
   // Somebody who doesn't share their desk, or has an older version
-  assert.deepEqual([a.neighbours()[0].person, a.neighbours()[0].doing, a.neighbours()[0].desk], [null, null, null]);
+  assert.deepEqual([a.neighbours()[0].person, a.neighbours()[0].doing, a.neighbours()[0].desk, a.neighbours()[0].shows], [null, null, null, '']);
   for (const { topic, body } of relay.log) {
     const message = unseal(keysFor(secret), body);
-    assert.deepEqual(Object.keys(message).sort(), ['at', 'color', 'desk', 'doing', 'finds', 'floors', 'id', 'mood', 'name', 'parts', 'person', 'rooms', 'talks', 'v']);
+    assert.deepEqual(Object.keys(message).sort(), ['at', 'away', 'color', 'desk', 'doing', 'finds', 'floors', 'hang', 'id', 'mood', 'name', 'parts', 'person', 'rooms', 'shows', 'talks', 'v']);
     assert.deepEqual(Object.keys(message.parts).sort(), ['arcade', 'cafe', 'garden', 'workshop']);
     assert.deepEqual(Object.keys(message.rooms).sort(), ['arcade', 'art', 'band', 'cinema', 'lab', 'library', 'office', 'radio']);
     assert.doesNotMatch(topic + body, /busy|Ada|secret/);
@@ -251,6 +252,24 @@ test('names and relay addresses are cleaned', () => {
   assert.equal(cleanRelay('https://relay.example/path'), 'https://relay.example');
 });
 
+test('friends see at once that you come over or go back, but not every nervous click', async (t) => {
+  const { relay, secret, join } = await onStreet(t, { ...FAST, settle: 100_000, between: 100_000, visit: 60 });
+  const a = join(), b = join(), look = { mood: 'calm', floors: 7, name: 'Ada' }, here = () => b.neighbours().find((n) => n.id === a.me)?.hang;
+  a.show(look);
+  await until(() => here() === false, 'the first message');
+  a.show({ ...look, hang: true });
+  await until(() => here() === true, 'coming over');
+  const before = relay.log.length;
+  for (let i = 0; i < 9; i++) a.show({ ...look, hang: i % 2 === 1 });
+  await until(() => here() === false, 'going back');
+  assert.ok(relay.log.length - before <= 2, `${relay.log.length - before} messages`);
+  // A new mood still has to last before friends hear about it
+  a.show({ ...look, mood: 'busy' });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(b.neighbours().find((n) => n.id === a.me).mood, 'calm');
+  assert.ok(relay.log.every(({ body }) => typeof unseal(keysFor(secret), body).hang === 'boolean'));
+});
+
 test('switching between apps all day leaves messages for a new mood, and the biggest message has the usual length', async (t) => {
   const { relay, secret, join } = await onStreet(t, { ...FAST, chores: 20, refill: 100_000 });
   const a = join(), ROOMS = ['library', 'radio', 'lab', 'office'], look = { floors: 7, name: 'Ada', parts: {}, color: 1, rooms: {}, finds: '', person: 1, desk: null };
@@ -262,6 +281,6 @@ test('switching between apps all day leaves messages for a new mood, and the big
   assert.ok(chores > 5 && chores <= 11, `sent ${chores}`);
   a.show({ ...look, mood: 'gaming', doing: ROOMS[1] });
   await until(() => count() === chores + 1, 'the new mood');
-  const keys = keysFor(secret), longest = { v: 1, id: 'ab'.repeat(8), at: Date.now(), name: '\u{1F3E0}'.repeat(20), mood: 'gaming', floors: 999, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms: Object.fromEntries(['library', 'radio', 'arcade', 'band', 'office', 'lab', 'cinema', 'art'].map((r) => [r, 3])), finds: '777777', person: 6, doing: 'library', desk: { screens: Array(6).fill([200, 200, 60, 60]), laptop: false, tower: false } };
+  const keys = keysFor(secret), longest = { v: 1, id: 'ab'.repeat(8), at: Date.now(), name: '\u{1F3E0}'.repeat(20), mood: 'gaming', floors: 999, parts: { arcade: 2, cafe: 2, workshop: 2, garden: 2 }, color: 6, rooms: Object.fromEntries(['library', 'radio', 'arcade', 'band', 'office', 'lab', 'cinema', 'art'].map((r) => [r, 3])), finds: '777777', person: 6, doing: 'library', desk: { screens: Array(6).fill([200, 200, 60, 60]), laptop: false, tower: false }, shows: '888888', away: false, hang: false, talks: true };
   assert.equal(seal(keys, longest).length, seal(keys, {}).length);
 });

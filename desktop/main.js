@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cleanPerson, createDoing, deskOf } from '../lib/desk.js';
+import { cleanPerson, createDoing, createShowing, deskOf, screensOf, toShows } from '../lib/desk.js';
 import { createEvents, EXAMPLE_EVENTS } from '../lib/events.js';
 import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
@@ -31,7 +31,7 @@ let chatShown = '';     // what the room already knows of the chat
 let roomShape = 0.82;   // how high it is for its width, which depends on how many people live there
 let battery;            // not known until the sensors have said something
 let readings = 0;
-const steadyDoing = createDoing();
+const steadyDoing = createDoing(), steadyScreens = createShowing();
 let details = null;
 let tray = null;
 let live = null;
@@ -53,6 +53,7 @@ let reach = { left: 0, right: 0 }; // how far the street goes to each side of th
 
 const RELAY = cleanRelay(process.env.STREET_RELAY);
 let street = null; // the live connection, or null when you live alone
+let hanging = false; // you are in the living room with the others. Only while the room is open, and never saved
 let streetInfo = { secret: null, name: '', hideAway: false };
 
 const PAGES = 'neighbrick'; // the address of the room's own files, never of anything on the internet
@@ -112,11 +113,17 @@ function myDesk() {
   return deskOf(screen.getAllDisplays(), screen.getPrimaryDisplay().id, battery ?? null);
 }
 
+/** The kind of app on each screen of the desk, in its order. The sensor counts in real pixels, like the screens themselves. */
+function onMyScreens(seen) {
+  const found = seen.map(({ room: kind, ...pixels }) => ({ kind, bounds: screen.screenToDipRect(null, pixels) }));
+  return screensOf(screen.getAllDisplays(), screen.getPrimaryDisplay().id, battery ?? null).screens.map((d) => found.find((s) => sameScreen(s.bounds, d.bounds))?.kind ?? null);
+}
+
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
-  const { mood, floors, parts, color } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS,
-    person: settings.person, doing: settings.shareDesk ? live.doing : null, desk: settings.shareDesk ? myDesk() : null };
+  const { mood, floors, parts, color } = live.public, hidden = streetInfo.hideAway;
+  return { mood: hidden && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS,
+    person: settings.person, doing: settings.shareDesk ? live.doing : null, desk: settings.shareDesk ? myDesk() : null, shows: settings.shareDesk ? live.shows : '', away: live.away && !hidden, hang: hanging };
 }
 
 function paint(color) {
@@ -234,8 +241,8 @@ function sendRoom() {
   if (!room || !live) return;
   const { mood, color } = live.public;
   room.webContents.send('room', {
-    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk() },
-    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk }) => ({ id, name, mood, color, person, doing, desk })),
+    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: live.away, hang: hanging },
+    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk, shows, away, hang }) => ({ id, name, mood, color, person, doing, desk, shows, away, hang })),
     news: news[0]?.text ?? '',
     update: updateToOffer(),
     askToShare: neighbours().length > 0 && !settings.shareDesk && !settings.askedToShare,
@@ -313,7 +320,7 @@ function tellTrips() {
 
 const canBeSeen = (window) => window !== null && window.isVisible() && !window.isMinimized();
 
-function onReading({ mood, here, sensed, facts, room: activity, lately, music, ...data }) {
+function onReading({ mood, here, sensed, facts, room: activity, lately, doing, screens, music, ...data }) {
   readings++;
   if (sensed) battery = facts.battery;
   const before = grown(life.hours), roomsBefore = roomsGrown(life.rooms);
@@ -325,8 +332,8 @@ function onReading({ mood, here, sensed, facts, room: activity, lately, music, .
     events: eventsNow(facts),
     // The inside of your building. Friends get only the rooms you opened, in forNeighbours.
     rooms, room: lately, music, trips: trips.view(),
-    // For the room: what kind of app you use, once you have used it for a while
-    doing: steadyDoing(lately ?? (music ? 'band' : null)),
+    // For the room: what kind of app you use, once you have used it for a while, and what is on each screen
+    doing: steadyDoing(doing ?? (music ? 'band' : null)), shows: toShows(steadyScreens(onMyScreens(screens))), away: !here,
     life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
@@ -399,12 +406,21 @@ function openRoom() {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: mine });
   });
   // Closed by you, not by us: then it stays closed until you open it again
-  room.on('closed', () => { if (room !== mine) return; room = null; if (!leaving) setSetting('visible', false); });
+  room.on('closed', () => { if (room !== mine) return; room = null; hangOut(false); if (!leaving) setSetting('visible', false); });
   room.once('ready-to-show', () => { if (room === mine) quietly ? mine.showInactive() : mine.show(); });
   room.loadURL(`${PAGES}://app/public/room.html`);
 }
 
+/** Up from the desk and over to the others, or back again. */
+function hangOut(on) {
+  if (on === hanging || leaving) return;
+  hanging = on;
+  tellStreet();
+  refresh();
+}
+
 function closeRoom() {
+  hangOut(false);
   if (!room) return;
   const old = room;
   room = null;
@@ -545,6 +561,7 @@ ipcMain.on('open-visit-menu', (event, id) => { if (fromLook(event)) openVisitMen
 ipcMain.on('room-ready', (event) => { if (from(event, room)) { chatShown = ''; sendRoom(); } });
 ipcMain.handle('say', (event, text) => from(event, room) && typeof text === 'string' && street !== null && street.say(text));
 ipcMain.on('chat-read', (event) => { if (from(event, room)) street?.read(); });
+ipcMain.on('hang-out', (event, on) => { if (from(event, room)) hangOut(on === true); });
 ipcMain.on('room-shape', (event, shape) => {
   if (!from(event, room) || !(shape > 0.3 && shape < 2)) return;
   if (Math.abs(shape - roomShape) < 0.001) return;

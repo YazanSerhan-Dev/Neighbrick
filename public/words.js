@@ -1,3 +1,4 @@
+import { kindsOf } from '../lib/desk.js';
 import { stageOf } from '../lib/trips.js';
 
 const DOING = {
@@ -9,19 +10,27 @@ export const describe = ({ name, mood, floors }) => ({
 });
 
 const ROOM_DOING = {
-  library: 'browsing', radio: 'chatting', arcade: 'playing a game', band: 'listening to music', office: 'writing', lab: 'coding', cinema: 'watching something', art: 'drawing',
+  library: 'browsing', radio: 'chatting', arcade: 'playing a game', band: 'listening to music', office: 'reading and writing', lab: 'coding', cinema: 'watching something', art: 'making something',
 };
 /** What it says next to a name in the room. Friends who don't share what they do have only a mood. */
-export function describeDoing({ mood, doing }) {
+export function describeDoing({ mood, doing, hang, away }) {
   if (mood === 'off') return 'PC is off';
-  if (mood === 'asleep') return 'away';
+  if (mood === 'asleep' || away) return 'away';
   const known = Object.hasOwn(ROOM_DOING, doing ?? '') ? ROOM_DOING[doing] : null;
-  return known ?? { busy: 'working hard', gaming: 'playing a game' }[mood] ?? 'at the PC';
+  const what = known ?? { busy: hang ? null : 'working hard', gaming: 'playing a game' }[mood];
+  return hang ? ['hanging out', what].filter(Boolean).join(', ') : what ?? 'at the PC';
 }
-export function describeDesk({ own, desk }) {
+const ON_SCREEN = { library: 'a browser', radio: 'a chat', arcade: 'a game', band: 'music', office: 'documents', lab: 'code', cinema: 'a film', art: 'a drawing' };
+/** The kinds of apps on the screens, each one once. */
+function describeShows(shows) {
+  const all = [...new Set(kindsOf(shows) ?? [])].filter(Boolean).map((kind) => ON_SCREEN[kind]);
+  return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+}
+export function describeDesk({ own, desk, shows }) {
   if (!desk) return 'They don’t share their screens yet';
   const more = desk.screens.length - (desk.laptop ? 1 : 0), count = `${more} screen${more === 1 ? '' : 's'}`;
-  return `${own ? 'Your' : 'Their'} real desk: ${desk.laptop ? `a laptop${more ? ` and ${count}` : ''}` : count}`;
+  const seen = describeShows(shows);
+  return `${own ? 'Your' : 'Their'} real desk: ${desk.laptop ? `a laptop${more ? ` and ${count}` : ''}` : count}${seen && ` with ${seen}`}`;
 }
 /** Who you can be in the room. The pictures are in public/room. */
 export const PEOPLE_NAMES = ['Yellow hoodie', 'Red cap', 'Red hair and glasses', 'Curls and headphones', 'Green beanie', 'Long blond hair', 'Short dark hair'];

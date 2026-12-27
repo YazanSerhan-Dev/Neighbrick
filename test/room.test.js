@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { cleanDesk, cleanPerson, createDoing, deskOf, MOST_SCREENS, PEOPLE, PLAIN_DESK } from '../lib/desk.js';
+import { cleanDesk, cleanPerson, cleanShows, createDoing, createShowing, deskOf, kindsOf, MOST_SCREENS, PEOPLE, PLAIN_DESK, screensOf, toShows } from '../lib/desk.js';
 import { castOf, createActor, createWalkway, seatsFor, wishOf } from '../public/stage.js';
 import { placeScreens, screenDrawer } from '../public/screens.js';
 import { houseFor } from '../public/house.js';
@@ -58,10 +58,29 @@ test('a glance at another app changes nothing', () => {
   assert.equal(doing('secret.exe', 70_000), null);
 });
 
+test('every screen shows the kind of app that is on it, in the order of the desk', () => {
+  const real = screens([0, 0, 2560, 1440], [2560, 232, 600, 1024], [-1440, -557, 1440, 2560]);
+  assert.deepEqual(screensOf(real, 2).screens.map((d) => d.id), [2, 0, 1]);
+  assert.deepEqual(screensOf(real, 2).screens.map(({ bounds: b }) => [Math.round(b.width / 128), Math.round(b.height / 128)]), deskOf(real, 2).screens.map((s) => s.slice(2)));
+  assert.equal(toShows(['lab', null, 'library']), '601');
+  assert.deepEqual(kindsOf('601'), ['lab', null, 'library']);
+  assert.equal(toShows(Array(9).fill('art')), '888888');
+  for (const bad of [null, 5, '9', '6-1', '1234567', ['6'], {}]) { assert.equal(cleanShows(bad), ''); assert.equal(kindsOf(bad), null); }
+  const showing = createShowing(20_000);
+  assert.deepEqual(showing(['lab', null], 0), ['lab', null]);
+  assert.deepEqual(showing(['radio', 'cinema'], 5000), ['lab', 'cinema']); // a glance at one doesn't change the other
+  assert.deepEqual(showing(['radio', 'cinema'], 26_000), ['radio', 'cinema']);
+  assert.deepEqual(showing(['radio'], 27_000), ['radio']);
+});
+
 test('everyone does what their PC says, also friends who share only a mood', () => {
   const wish = (mood, doing) => wishOf({ mood, doing });
   assert.deepEqual([wish('calm', 'arcade'), wish('calm', 'cinema'), wish('busy', 'band'), wish('calm', 'lab'), wish('gaming', 'library'), wish('asleep', 'arcade'), wish('off', 'lab')], ['game', 'sofa', 'dance', 'type', 'desk', 'nap', 'gone']);
   assert.deepEqual([wish('calm'), wish('busy', null), wish('gaming'), wish('asleep'), wish('off')], ['desk', 'type', 'game', 'nap', 'gone']);
+  assert.equal(wishOf({ mood: 'busy', doing: 'lab', away: true, hang: true }), 'nap', 'the PC works, but nobody is there');
+  // Whoever hangs out plays, watches and dances there too, but sleeps at home
+  assert.deepEqual([['calm', 'lab'], ['busy'], ['calm', 'arcade'], ['calm', 'band'], ['asleep', 'lab'], ['off']].map(([mood, doing]) => wishOf({ mood, doing, hang: true })), ['hangWork', 'hang', 'game', 'dance', 'nap', 'gone']);
+  assert.deepEqual(['office', 'art', 'library', 'radio', null].map((doing) => wishOf({ mood: 'calm', doing, hang: true })), ['hangWork', 'hangWork', 'hangPhone', 'hangPhone', 'hang']);
 });
 
 test('nobody shares a seat, and nobody loses one', () => {
@@ -70,6 +89,37 @@ test('nobody shares a seat, and nobody loses one', () => {
   const later = seatsFor(new Map([['c', 'game'], ['b', 'game'], ['a', 'type'], ['d', 'dance']]), first);
   assert.deepEqual(later.get('b'), { place: 'home', spot: 'game1' });
   assert.deepEqual(later.get('c'), { place: 'home', spot: 'game0' });
+});
+
+test('all seven can hang out, whatever they do there', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'], everyone = new Set(ids), WISHES = ['hang', 'hangWork', 'hangPhone', 'hang', 'game', 'sofa', 'dance', 'nap', 'gone'];
+  const partOf = (spot) => spot.replace('game', 'sofa').replace(/Work|Phone/, ''), sitting = ['chair', 'sofa0', 'sofa1', 'rug'];
+  let seed = 11, seats = seatsFor(new Map(ids.map((id) => [id, 'hang'])), undefined, everyone);
+  assert.equal(new Set([...seats.values()].map((s) => partOf(s.spot))).size, 7);
+  for (let round = 0; round < 3000; round++) {
+    const wishes = new Map(ids.map((id) => [id, WISHES[(seed = (seed * 16807) % 2147483647) % WISHES.length]])), before = seats;
+    seats = seatsFor(wishes, before, everyone);
+    const there = [...seats].filter(([, seat]) => seat?.place === 'home'), taken = there.map(([, seat]) => partOf(seat.spot));
+    assert.equal(new Set(taken).size, taken.length, 'two people in one place');
+    assert.ok(!(taken.includes('rug') && taken.some((s) => s.startsWith('dance'))), 'a dancer walks over the rug');
+    for (const [id, wish] of wishes) {
+      const seat = seats.get(id), old = before.get(id);
+      assert.equal(seat?.place, wish === 'gone' ? undefined : wish === 'nap' ? 'corner' : 'home', `${id} ${wish}`);
+      const spot = seat && partOf(seat.spot);
+      if (wish === 'hangWork') assert.equal(seat.spot, sitting.includes(spot) ? `${spot}Work` : spot);
+      if (wish === 'hangPhone') assert.equal(seat.spot, `${spot}Phone`);
+      if (wish === 'hangWork' && !sitting.includes(spot)) assert.ok(sitting.every((s) => taken.includes(s) || (s === 'rug' && taken.some((d) => d.startsWith('dance')))), 'stands with a laptop next to a free seat');
+      if (['hang', 'hangPhone'].includes(wish) && old?.place === 'home' && !old.spot.startsWith('dance') && partOf(old.spot) !== 'rug' && !there.some(([other, s]) => other !== id && partOf(s.spot) === partOf(old.spot))) assert.equal(partOf(seat.spot), partOf(old.spot), 'lost the seat');
+    }
+  }
+  // Somebody at the window sits down to play, and gets up from the sofa for nobody
+  const one = seatsFor(new Map([['a', 'hang'], ['b', 'hang'], ['c', 'hang']]), undefined, everyone);
+  assert.deepEqual([...one.values()].map((s) => s.spot), ['chair', 'sofa1', 'win1']);
+  assert.deepEqual([...seatsFor(new Map([['a', 'hang'], ['b', 'hang'], ['c', 'game']]), one, everyone).values()].map((s) => s.spot), ['chair', 'sofa1', 'game0']);
+  // Whoever works needs a seat for the laptop, the phone works everywhere
+  assert.deepEqual([...seatsFor(new Map([['a', 'hangPhone'], ['b', 'hang'], ['c', 'hangWork']]), one, everyone).values()].map((s) => s.spot), ['chairPhone', 'sofa1', 'sofa0Work']);
+  // Without the button, somebody who finds no seat stays at the desk
+  assert.equal(seatsFor(new Map([['a', 'game'], ['b', 'game'], ['c', 'game']])).get('c').place, 'corner');
 });
 
 test('everyone on the street sees the same people, and all of them differ', () => {
@@ -93,14 +143,17 @@ for (const k of [0, 1]) {
   for (const s of [`sofa${k}>game${k}`, `game${k}>sofa${k}`, `hub>sofa${k}`, `sofa${k}>hub`, `hub>dance${k}`, `dance${k}>hub`]) add('home', s, 6);
 }
 
+for (const s of ['chair', 'win0', 'win1', 'deck', 'rug']) { add('home', s, 4, true); add('home', `${s}!`, 4, true); add('home', `hub>${s}`, 6); add('home', `${s}>hub`, 6); }
+for (const s of ['chair', 'win0', 'win1', 'deck', 'rug', 'sofa0', 'sofa1']) for (const tool of ['Phone', ...(/win|deck/.test(s) ? [] : ['Work'])]) { add('home', s + tool, 4, true); add('home', `${s}>${s}${tool}`, 3); add('home', `${s}${tool}>${s}`, 3); }
+
 test('people walk through doors, one at a time, and always arrive', () => {
   let seed = 7;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const walkway = createWalkway(), ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'], actors = ids.map((id) => createActor(id, CLIPS, walkway, random));
-  const WISHES = ['game', 'sofa', 'dance', 'desk', 'type', 'nap', 'gone'], last = new Map();
+  const WISHES = ['game', 'sofa', 'dance', 'hang', 'hangWork', 'hangPhone', 'desk', 'type', 'nap', 'gone'], last = new Map();
   let seats = new Map();
   for (let round = 0; round < 60; round++) {
-    seats = seatsFor(new Map(ids.map((id) => [id, WISHES[Math.floor(random() * WISHES.length)]])), seats);
+    seats = seatsFor(new Map(ids.map((id) => [id, WISHES[Math.floor(random() * WISHES.length)]])), seats, new Set(ids.slice(0, 4)));
     for (const actor of actors) actor.go(seats.get(actor.id), round === 0);
     const steps = round % 3 ? 40 + Math.floor(random() * 100) : 1500; // sometimes they change their minds on the way
     for (let i = 0; i < steps; i++) {
@@ -149,7 +202,7 @@ test('every place is there in every colour, and every movement stays inside the 
 });
 
 test('with the real movements you can get from anywhere to anywhere', () => {
-  const spots = [...['desk', 'type', 'nap'].map((spot) => ({ place: 'corner', spot })), ...['sofa', 'game', 'dance'].flatMap((s) => [0, 1].map((i) => ({ place: 'home', spot: s + i }))), null];
+  const spots = [...['desk', 'type', 'nap'].map((spot) => ({ place: 'corner', spot })), ...['sofa', 'game', 'dance'].flatMap((s) => [0, 1].map((i) => ({ place: 'home', spot: s + i }))), ...['chair', 'win0', 'win1', 'deck', 'rug', 'chairWork', 'rugPhone', 'sofa1Work', 'win0Phone'].map((spot) => ({ place: 'home', spot })), null];
   for (const from of spots) for (const to of spots) {
     const actor = createActor('a', room.clips, createWalkway(), () => 0.9);
     actor.go(from, true);
@@ -181,6 +234,10 @@ test('the house has a corner for everyone, and nothing overlaps', () => {
 
 test('the words next to a name', () => {
   assert.deepEqual([{ mood: 'calm', doing: 'lab' }, { mood: 'asleep', doing: 'lab' }, { mood: 'off', doing: 'lab' }, { mood: 'calm', doing: null }, { mood: 'busy' }, { mood: 'calm', doing: 'constructor' }].map(describeDoing), ['coding', 'away', 'PC is off', 'at the PC', 'working hard', 'at the PC']);
+  assert.deepEqual([{ mood: 'calm', doing: 'lab' }, { mood: 'busy' }, { mood: 'calm', doing: 'arcade' }, { mood: 'gaming' }, { mood: 'asleep' }, { mood: 'off' }].map((who) => describeDoing({ ...who, hang: true })), ['hanging out, coding', 'hanging out', 'hanging out, playing a game', 'hanging out, playing a game', 'away', 'PC is off']);
+  assert.equal(describeDoing({ mood: 'calm', hang: true }), 'hanging out');
+  assert.equal(describeDoing({ mood: 'busy', doing: 'lab', away: true }), 'away');
+  assert.equal(describeDesk({ desk: { screens: [[0, 0, 15, 8], [15, 0, 15, 8], [30, 0, 15, 8]] }, shows: '321' }), 'Their real desk: 3 screens with a game, a chat and a browser');
   const s = [0, 0, 15, 8];
   assert.deepEqual([{ own: true, desk: { screens: [s, s, s] } }, { desk: { screens: [s] } }, { desk: { screens: [s], laptop: true } }, { desk: { screens: [s, s], laptop: true } }, {}].map(describeDesk), ['Your real desk: 3 screens', 'Their real desk: 1 screen', 'Their real desk: a laptop', 'Their real desk: a laptop and 1 screen', 'They don’t share their screens yet']);
 });

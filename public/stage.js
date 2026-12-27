@@ -5,34 +5,51 @@ const WAY_OUT = { corner: 'out', home: 'door' };
 const HALLWAY = 18;            // pictures that somebody needs to get from one door to the other
 const CROSSING = ['hub', 'door'];
 
-/** What somebody wants, from the little that is known about them. */
-export function wishOf({ mood, doing }) {
+/** What somebody wants, from the little that is known about them. `hang` says that they came over to be with the others. */
+export function wishOf({ mood, doing, hang, away }) {
   if (mood === 'off') return 'gone';
-  if (mood === 'asleep') return 'nap';
+  if (mood === 'asleep' || away) return 'nap'; // a PC can work hard without anybody there
   if (doing === 'arcade' || (!doing && mood === 'gaming')) return 'game';
   if (doing === 'cinema') return 'sofa';
   if (doing === 'band') return 'dance';
+  // A busy PC alone doesn't bring the laptop out: it can be rendering while its owner just talks
+  if (hang) return ['lab', 'office', 'art'].includes(doing) ? 'hangWork' : ['library', 'radio'].includes(doing) ? 'hangPhone' : 'hang';
   return ['lab', 'office'].includes(doing) || (!doing && mood === 'busy') ? 'type' : 'desk';
 }
 
-const SEATS = { game: ['game0', 'game1'], sofa: ['sofa0', 'sofa1'], dance: ['dance0', 'dance1'] };
-const partOf = (spot) => spot.replace('game', 'sofa'); // playing and watching happen on the same sofa
+// The first free one is taken. The sofa comes late, so that there is still a seat for whoever wants to play
+const HANG = ['chair', 'sofa1', 'win1', 'win0', 'deck', 'sofa0', 'rug'];
+const SITTING = ['chair', 'sofa1', 'sofa0', 'rug']; // where there are knees for a laptop
+const SEATS = { game: ['game0', 'game1'], sofa: ['sofa0', 'sofa1'], dance: ['dance0', 'dance1'], hang: HANG, hangPhone: HANG, hangWork: SITTING };
+const partOf = (spot) => spot.replace('game', 'sofa').replace(/Work|Phone/, ''); // playing and watching happen on the same sofa
 
 /**
  * Gives everyone a place. Two people fit on the sofa and two can dance. Whoever comes later stays at
- * their own desk. `before` is what this gave back last time, so nobody loses a seat.
+ * their own desk, or somewhere else in the living room if they are in `hanging`. There is a place for
+ * seven. `before` is what this gave back last time, so nobody loses a seat.
  */
-export function seatsFor(wishes, before = new Map()) {
+export function seatsFor(wishes, before = new Map(), hanging = new Set()) {
   const taken = new Map(), seats = new Map();
-  const free = (spot) => !taken.has(partOf(spot));
+  // Whoever sits on the rug is in the way of the dancers. They get up for them, because there is always another place then
+  const free = (spot) => !taken.has(partOf(spot)) && !(spot === 'rug' && SEATS.dance.some((d) => taken.has(d)));
   const sit = (id, spot) => { taken.set(partOf(spot), id); seats.set(id, { place: 'home', spot }); };
   const guests = [...wishes].filter(([, wish]) => SEATS[wish]);
-  for (const [id, wish] of guests) {
-    const old = before.get(id);
-    const same = old?.place === 'home' && SEATS[wish].find((spot) => partOf(spot) === partOf(old.spot));
-    if (same && free(same)) sit(id, same);
+  const keep = (id, spots) => {
+    const old = before.get(id), same = old?.place === 'home' && spots.find((spot) => partOf(spot) === partOf(old.spot));
+    if (same && !seats.has(id) && free(same)) sit(id, same);
+  };
+  const find = (id, spots) => { const spot = !seats.has(id) && spots.find(free); if (spot) sit(id, spot); };
+  for (const [id, wish] of guests) keep(id, SEATS[wish].filter((spot) => spot !== 'rug'));
+  for (const [id, wish] of guests) if (!wish.startsWith('hang')) find(id, SEATS[wish]);
+  const others = guests.filter(([id, wish]) => wish.startsWith('hang') || hanging.has(id));
+  for (const [id, wish] of others) if (wish !== 'hangWork') keep(id, HANG);
+  // Whoever stands with a laptop sits down as soon as there is a seat
+  for (const [id, wish] of others) if (wish === 'hangWork') { keep(id, SITTING); find(id, SITTING); keep(id, HANG); }
+  for (const [id] of others) find(id, HANG);
+  for (const [id, wish] of others) {
+    const seat = seats.get(id), tool = wish === 'hangPhone' ? 'Phone' : wish === 'hangWork' && SITTING.includes(seat?.spot) ? 'Work' : '';
+    if (tool) seat.spot += tool;
   }
-  for (const [id, wish] of guests) if (!seats.has(id)) { const spot = SEATS[wish].find(free); if (spot) sit(id, spot); }
   for (const [id, wish] of wishes) if (!seats.has(id)) seats.set(id, wish === 'gone' ? null : { place: 'corner', spot: SEATS[wish] ? 'desk' : wish });
   return seats;
 }

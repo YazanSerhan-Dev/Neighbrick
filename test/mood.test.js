@@ -28,6 +28,22 @@ test('it sleeps when nobody is there, but not during a film or real work', () =>
   assert.equal(createMoodTracker()({ ...away, cpu: 90 }), 'busy');
 });
 
+test('a film is not a game, a game does not need a strong graphics card, and a launcher is neither', () => {
+  const after = (reading) => { const next = createMoodTracker(); next(reading, 0); next(reading, 2000); return next(reading, 4000); }, strong = { ...quiet, foregroundGpu: 80, fullScreen: true };
+  assert.equal(after(strong), 'gaming');
+  for (const room of ['cinema', 'art', 'library']) assert.equal(after({ ...strong, room }), 'calm');
+  assert.equal(after({ ...quiet, foregroundGpu: 3, room: 'arcade' }), 'gaming');
+  assert.equal(after({ ...strong, room: 'arcade', launcher: true }), 'calm');
+  assert.equal(after({ ...quiet, room: 'arcade', idleSeconds: 700 }), 'asleep', 'a forgotten game');
+});
+
+test('nobody falls asleep during a film in a window, unless it plays all night', () => {
+  const film = { ...quiet, room: 'cinema', watching: true };
+  assert.equal(createMoodTracker()({ ...film, idleSeconds: 2 * 3600 }), 'calm');
+  assert.equal(createMoodTracker()({ ...film, idleSeconds: 4 * 3600 }), 'asleep');
+  assert.equal(createMoodTracker()({ ...film, watching: false, idleSeconds: 2 * 3600 }), 'asleep');
+});
+
 test('works when the extra Windows readings are missing', () => {
   const next = createMoodTracker();
   assert.equal(next({ cpu: 5, idleSeconds: 0, fullScreen: false, foregroundGpu: null }), 'calm');

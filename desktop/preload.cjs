@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('pc', {
   onChat: (listener) => { ipcRenderer.on('chat', (_event, chat) => listener(chat)); },
   say: (text) => ipcRenderer.invoke('say', text),
   chatRead: () => ipcRenderer.send('chat-read'),
+  hangOut: (on) => ipcRenderer.send('hang-out', on),
   roomShape: (high) => ipcRenderer.send('room-shape', high),
   closeRoom: () => ipcRenderer.send('close-room'),
   onLook: (listener) => { ipcRenderer.on('look', (_event, look) => listener(look)); },

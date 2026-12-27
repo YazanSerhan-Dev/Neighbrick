@@ -79,6 +79,7 @@ test('the Windows script names the room and never the app', { skip: process.plat
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe': 'library', 'C:\\a\\Discord.exe': 'radio', 'C:\\a\\Spotify.exe': 'band', 'C:\\a\\WINWORD.EXE': 'office',
     'C:\\a\\Code.exe': 'lab', 'C:\\a\\Code - Insiders.exe': 'lab', 'C:\\a\\vlc.exe': 'cinema', 'C:\\a\\Adobe Premiere Pro.exe': 'art',
     'D:\\Steam\\steamapps\\common\\Any Game\\game.exe': 'arcade', 'D:\\Steam\\steamapps\\common\\Blender\\blender.exe': 'art',
+    'D:\\Steam\\steamapps\\common\\wallpaper_engine\\bin\\wallpaperui.exe': '-', 'C:\\a\\Photos.exe': '-', 'C:\\a\\Packages\\Microsoft.4297127D64EC6_8wekyb3d8bbwe\\LocalCache\\runtime\\bin\\javaw.exe': 'arcade',
     'C:\\Windows\\explorer.exe': '-', 'C:\\a\\Neighbrick.exe': '-', 'C:\\a\\bank-of-secrets.exe': '-',
   };
   const said = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-RoomFor', Object.keys(apps).join('|')], { encoding: 'utf8' }).trim().split(/\r?\n/);

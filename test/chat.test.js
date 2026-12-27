@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanLine, cleanSay, KEEP_LINES_MS, LONGEST_LINE, MOST_LINES, restoreLines, together } from '../lib/chat.js';
 import { createSecret, joinStreet, keysFor, seal, unseal } from '../lib/street.js';
-import { joined, readingTime, spread } from '../public/bubbles.js';
+import { joined, readingTime, spread, stack } from '../public/bubbles.js';
 import { noteFor } from '../public/talk.js';
 import { chatNews } from '../public/words.js';
 import { startFakeRelay } from './fake-relay.js';
@@ -186,4 +186,28 @@ test('the notes and signs say what matters', () => {
   assert.equal(chatNews({ name: 'Leo', text: 'hi', late: false }), 'Leo: hi');
   assert.equal(chatNews({ name: '', text: 'hi', late: true }), 'A neighbour wrote in the room while you were out');
   assert.ok([...chatNews({ name: 'Leo', text: '😀'.repeat(300), late: false })].length <= 95);
+});
+
+test('names make room for each other', () => {
+  const name = (id, x, y, lift = 0) => ({ id, x, y, w: 40, h: 20, lift });
+  assert.deepEqual([...stack([name('a', 100, 300), name('b', 200, 300)]).values()], [0, 0]);
+  // Whoever is in front stays, however many there are
+  const three = stack([name('back', 110, 290), name('front', 100, 300), name('middle', 105, 295)]);
+  assert.deepEqual(['front', 'middle', 'back'].map((id) => three.get(id)), [0, 18, 36]);
+  // Seven people anywhere: nobody's name is covered, and nobody's goes down
+  let seed = 7; const random = (n) => (seed = (seed * 16807) % 2147483647) % n;
+  for (let round = 0; round < 500; round++) {
+    const all = Array.from({ length: 7 }, (_, i) => name(i, random(260), 200 + random(120), random(30))), lifts = stack(all);
+    for (const a of all) {
+      assert.ok(lifts.get(a.id) >= 0);
+      for (const b of all) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= 40 || Math.abs(a.y - lifts.get(a.id) - b.y + lifts.get(b.id)) >= 20, 'two names cover each other');
+    }
+  }
+  // Two who both bob up and down don't take turns
+  let lift = { a: 0, b: 0 }; const up = new Set();
+  for (let i = 0; i < 100; i++) {
+    const at = stack([name('a', 100, 300 + 6 * Math.sin(i / 3), lift.a), name('b', 110, 300 - 6 * Math.sin(i / 3), lift.b)]); lift = { a: at.get('a'), b: at.get('b') };
+    if (i > 5) up.add(lift.a > lift.b ? 'a' : 'b');
+  }
+  assert.equal(up.size, 1);
 });

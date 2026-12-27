@@ -1,6 +1,6 @@
 // How one person moves: where the feet stand, how the body follows, and what the hands do.
 import { add, sub, mul, norm, lerp, rot, unrot, ry, euler, xf, on, then } from './geo.mjs';
-import { SOFA, DOOR } from './home.mjs';
+import { SOFA, DOOR, CHAIR, WIN, SIDEBOARD } from './home.mjs';
 import { CDESK, CDOOR, CW } from './corner.mjs';
 export const FPS = 24;
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = (t) => { t = clamp(t); return t * t * t * (t * (t * 6 - 15) + 10); }, soft = (t) => { t = clamp(t); return t * t * (3 - 2 * t); }, mixN = (a, b, t) => a + (b - a) * t, bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin((t - a) / (b - a) * Math.PI) ** 2);
@@ -12,7 +12,7 @@ const world = (r, p) => on(frame(r), p), local = (r, p) => unrot(ry(r.yaw), sub(
 // ---------- poses, every number written out so that any two can be mixed
 const hang = (s, pelvis, torso, swing = 0, bendBy = 0.32) => { const sh = add(pelvis, rot(euler(torso), [s * 0.165, 0.42, 0])), u = norm([s * 0.16, -Math.cos(swing), Math.sin(swing)]), b = swing + bendBy, f = norm([s * 0.05, -Math.cos(b), Math.sin(b)]); return { p: add(sh, add(mul(u, 0.275), mul(f, 0.25))), d: f, up: norm([s, 0.0, 0.15]), curl: 0.85, pole: [s * 0.35, 0, -1] }; };
 const stand = ({ pelvis = [0, 0.925, 0], torso = [0.03, 0, 0], head = [0, 0, 0], swing = [0, 0], bendBy = [0.3, 0.3], feet, gaze = [0, 0, 1], smile = 0.5, brow = 0.3, blink = 0, mouth = 0 } = {}) => ({ pelvis, torso, head, gaze, smile, brow, blink, mouth, hem: -0.085, hands: [-1, 1].map((s, i) => hang(s, pelvis, torso, swing[i], bendBy[i])), feet: feet ?? [-1, 1].map((s) => ({ p: [s * 0.1, 0.08, 0], yaw: s * 0.12, pitch: 0, pole: [s * 0.12, 0.3, 1] })) });
-const mixPose = (a, b, t) => { if (t <= 0) return a; if (t >= 1) return b; const m = (x, y) => (typeof x === 'number' ? mixN(x, y, t) : Array.isArray(x) ? x.map((v, i) => m(v, y[i])) : Object.fromEntries(Object.keys(x).map((k) => [k, m(x[k], y[k])]))); return m(a, b); };
+const mixPose = (a, b, t) => { if (t <= 0) return a; if (t >= 1) return b; const m = (x, y) => (typeof x === 'number' ? mixN(x, y, t) : Array.isArray(x) ? x.map((v, i) => m(v, y[i])) : Object.fromEntries(Object.keys(x).filter((k) => k in y).map((k) => [k, m(x[k], y[k])]))); return m(a, b); };
 /** The same pose seen from another place on the floor. */
 const rebase = (pose, from, to) => { const R = (v) => unrot(ry(to.yaw), rot(ry(from.yaw), v)), P = (p) => local(to, world(from, p)), dy = from.yaw - to.yaw; return { ...pose, pelvis: P(pose.pelvis), torso: [pose.torso[0], pose.torso[1] + dy, pose.torso[2]], hands: pose.hands.map((h) => ({ ...h, p: P(h.p), d: R(h.d), up: R(h.up), pole: R(h.pole) })), feet: pose.feet.map((f) => ({ ...f, p: P(f.p), yaw: f.yaw + dy, pole: R(f.pole) })) }; };
 
@@ -64,6 +64,44 @@ function napping(t) {
   const w = t / 4 * TAU, b = Math.sin(w - Math.PI / 2) * 0.5 + 0.5;
   return { pelvis: [0, 0.58, -0.05], torso: [0.93 - 0.022 * b, 0, 0], head: [0.3, 0.75, 0.42], gaze: [0, 0, 1], smile: 0.5, brow: 0, mouth: 0, blink: 1, hem: -0.055, hands: [{ p: [0.13, 0.795, 0.5], d: norm([1, 0, 0.12]), up: norm([0, 1, 0]), curl: 0.5, pole: norm([-1, 0.1, 0.1]) }, { p: [-0.13, 0.815, 0.44], d: norm([-1, 0, 0.12]), up: norm([0, 1, 0]), curl: 0.5, pole: norm([1, 0.1, 0.1]) }], feet: browsing(0).feet, pad: 0 };
 }
+// ---------- hanging out: they talk, listen and laugh. The special half is what they say
+const talk = (v) => 0.42 * soft(v / 0.25) * soft((1.8 - v) / 0.3) * (0.5 + 0.5 * Math.sin(v * 17)) ** 1.5, moment = (t, a = 0.4, b = 0.45) => { const v = t % 2; return t % 4 >= 2 ? soft(v / a) * soft((2 - v) / b) : 0; };
+/** In the armchair, one leg over the other. */
+function lounging(t) {
+  const w = t / 2 * TAU, half = t % 4 >= 2, v = t % 2, k = moment(t), wave = Math.sin(v * 8) * k;
+  return { pelvis: [0, 0.565, -0.03], torso: [-0.13 + 0.012 * Math.sin(w) + 0.07 * k, -0.04 - 0.06 * k, 0.02], head: [0.08 + 0.015 * Math.sin(w * 2) - 0.03 * k + 0.02 * wave, -0.12 - 0.1 * k, -0.03 + 0.05 * k], gaze: [-0.12, -0.03, 1], smile: 0.6 + 0.35 * k, brow: 0.3 + 0.7 * k, mouth: half ? talk(v) : 0, blink: bump(v, half ? 1.62 : 0.8, half ? 1.84 : 1.02), hem: -0.055,
+    hands: [{ p: [-0.385 + 0.15 * k + 0.03 * wave, 0.64 + 0.19 * k + 0.02 * wave, 0.2 + 0.14 * k], d: norm([0.05 + 0.25 * k, -0.1 + 0.75 * k, 1]), up: norm([-0.1 + 0.6 * k, 1 - 0.7 * k, 0.1 - 0.5 * k]), curl: 0.55 - 0.2 * k, pole: norm([-1, -0.55, -0.45]) }, { p: [0.385, 0.64, 0.19 + 0.004 * Math.sin(w)], d: norm([-0.05, -0.1, 1]), up: norm([0.1, 1, 0.1]), curl: 0.55, pole: norm([1, -0.55, -0.45]) }],
+    feet: [{ p: [0.14, 0.38 + 0.008 * Math.sin(w * 2), 0.58], yaw: 0.5, pitch: 0.02 + 0.1 * Math.sin(w * 2), pole: [-0.35, 1, 0.55] }, { p: [0.12, 0.08, 0.47], yaw: 0.16, pitch: 0, pole: [0.2, 0.5, 1] }], pad: 0 };
+}
+/** Leaning against something. `sill`: with both hands on it. Otherwise nodding to the music, with a hand at the hip. */
+function leaning(t, sill, side) {
+  const w = t / 2 * TAU, half = t % 4 >= 2, v = t % 2, k = moment(t), beat = sill ? 0 : Math.cos(w * 4) - 1, wave = Math.sin(v * 7) * k, y = sill ? 0.875 : 0.88, n = side < 0 ? 1 : 0;
+  const rest = (s) => ({ p: [s * 0.3, WIN.y0 + 0.018, 0.0], d: norm([s * 0.25, -0.22, 1]), up: norm([0, 1, 0.22]), curl: 0.75, pole: norm([s * 0.75, 0.1, -1]) }), hip = (s) => ({ p: [s * 0.235, 0.875, 0.2], d: norm([-s * 0.8, -0.55, 0.25]), up: norm([s * 0.45, 0.2, 1]), curl: 0.8, pole: norm([s, 0.1, -0.7]) });
+  const show = (s) => ({ p: [s * 0.24 + 0.025 * wave, 1.13 + 0.03 * wave, 0.42], d: norm([s * 0.3 + 0.2 * wave, 0.75, 0.7]), up: norm([-s * 0.3, 0.6, -0.8]), curl: 0.35, pole: norm([s * 0.6, -1, -0.4]) }), down = sill ? rest : (s) => (s === side ? { p: [s * 0.27, 0.72, 0.17], d: norm([s * 0.05, -1, 0.15]), up: norm([s, 0, 0.1]), curl: 0.8, pole: norm([s * 0.35, 0, -1]) } : hip(s));
+  return { pelvis: [0.012 * Math.sin(w) * (sill ? 0.5 : 1), y + 0.004 * beat, 0.13], torso: [-0.03 + 0.03 * k - 0.012 * beat, side * (0.05 + 0.1 * k), 0.012 * Math.sin(w)], head: [0.05 + 0.01 * Math.sin(w * 2) - 0.045 * beat - 0.04 * k, side * (0.22 + 0.2 * k), side * 0.04 * k], gaze: [side * 0.18, -0.06, 1], smile: 0.55 + 0.45 * k, brow: 0.3 + 0.8 * k, mouth: half ? talk(v) : 0, blink: Math.max(bump(v, half ? 1.6 : 0.9, half ? 1.82 : 1.12), sill || half ? 0 : 0.0), hem: -0.085,
+    hands: [-1, 1].map((s, i) => { const a = down(s), b = show(s), q = i === n ? 0 : k; return { p: add(lerp(a.p, b.p, q), [0, 0, 0.06 * Math.sin(q * Math.PI)]), d: norm(lerp(a.d, b.d, q)), up: norm(lerp(a.up, b.up, q)), curl: mixN(a.curl, b.curl, q), pole: norm(lerp(a.pole, b.pole, q)) }; }), feet: [{ p: [-0.1, 0.08, 0.36], yaw: -0.14, pitch: 0, pole: [-0.12, 0.3, 1] }, { p: [0.1, 0.08, 0.36], yaw: 0.14, pitch: 0, pole: [0.12, 0.3, 1] }], pad: 0 };
+}
+/** On the rug, one knee up, one leg long, leaning on a hand. */
+function lazing(t) {
+  const w = t / 2 * TAU, half = t % 4 >= 2, v = t % 2, k = moment(t), laugh = k * (0.5 + 0.5 * Math.sin(v * 9));
+  return { pelvis: [0, 0.135, 0], torso: [-0.27 + 0.012 * Math.sin(w) + 0.05 * k, 0.1 * k, 0.05], head: [0.2 + 0.015 * Math.sin(w * 2) - 0.08 * k, 0.32 + 0.12 * k, -0.02 - 0.05 * k], gaze: [0.2, 0.06, 1], smile: 0.6 + 0.6 * k, brow: 0.3 + 0.8 * k, mouth: half ? Math.max(talk(v), 0.55 * laugh * soft((1.7 - v) / 0.4)) : 0, blink: bump(v, half ? 0.12 : 0.9, half ? 0.34 : 1.12), hem: -0.055,
+    hands: [{ p: [-0.16 + 0.04 * k, 0.5 + 0.09 * k + 0.02 * laugh, 0.24 + 0.08 * k], d: norm([0.1 + 0.2 * k, -0.35 + 0.8 * k, 1]), up: norm([-0.15, 1, 0.3 - 0.7 * k]), curl: 0.6 - 0.2 * k, pole: norm([-1, -0.4, -0.4]) }, { p: [0.29, 0.042, -0.24], d: norm([0.55, -0.05, -0.8]), up: norm([0, 1, 0]), curl: 0.12, pole: norm([0.6, 0.2, -1]) }],
+    feet: [{ p: [-0.13, 0.095, 0.4], yaw: -0.12, pitch: 0, pole: [-0.2, 1, 0.5] }, { p: [0.14, 0.095, 0.74], yaw: 0.3, pitch: -0.85 + 0.06 * Math.sin(w * 2), pole: [0.35, 1, 0.3] }], pad: 0 };
+}
+// ---------- what they do there: with a phone in one hand, or with a laptop on their knees
+/** Any pose with a phone. `i` is the hand that holds it, `y` and `z` say where. Now and then something is funny. */
+const texting = (base, i, [x, y, z]) => (t) => {
+  const p = base(t % 2), w = t / 2 * TAU, v = t % 2, k = t % 4 >= 2 ? soft((v - 0.25) / 0.4) * soft((1.85 - v) / 0.45) : 0, s = i ? 1 : -1, thumb = Math.sin(w * 3), laugh = k * Math.sin(v * 15) * 0.008;
+  const hand = { p: [s * x, y + 0.002 * thumb + laugh, z], d: norm([-s * 0.42, 0.85, 0.12]), up: norm([s * 0.1, -0.3, 1]), curl: 0.85 + 0.05 * thumb, pole: norm([s * 0.85, -0.9, -0.25]) };
+  return { ...p, torso: [p.torso[0] + 0.06 + laugh, p.torso[1] * 0.4, p.torso[2] * 0.5], head: [0.32 - 0.1 * k + 0.012 * Math.sin(w), s * 0.1, 0.02 * s + 0.03 * k], gaze: [s * 0.05, -0.32 + 0.08 * k, 1], smile: 0.35 + 0.85 * k, brow: 0.2 + 0.7 * k, mouth: 0.5 * k, blink: bump(v, t % 4 >= 2 ? 0.02 : 0.95, t % 4 >= 2 ? 0.24 : 1.17), hands: p.hands.map((h, n) => (n === i ? hand : h)), phone: 1, held: i };
+};
+/** Typing on a laptop. `floor`: with crossed legs on the rug. Now and then they look up and say something. */
+const working = (floor) => (t) => {
+  const w = t / 2 * TAU, v = t % 2, k = t % 4 >= 2 ? soft((v - 0.15) / 0.4) * soft((1.85 - v) / 0.45) : 0, still = 1 - k, y = floor ? 0.135 : 0.565, z = floor ? 0.02 : -0.05, lapAt = [0, floor ? 0.105 : 0.057, 0.34], tap = (n, a) => 0.008 * Math.max(0, Math.sin(w * n + a)) * still;
+  return { pelvis: [0, y, z], torso: [0.1 + 0.01 * Math.sin(w) - 0.07 * k, 0.05 * k, 0], head: [0.24 - 0.22 * k + 0.015 * Math.sin(w * 2), -0.05 + 0.22 * k, 0.03 * k], gaze: [0.06 * Math.sin(w * 2) * still + 0.1 * k, -0.3 + 0.28 * k, 1], smile: 0.3 + 0.55 * k, brow: 0.25 + 0.7 * k, mouth: t % 4 >= 2 ? 0.4 * k * (0.5 + 0.5 * Math.sin(v * 17)) ** 1.5 : 0, blink: bump(v, t % 4 >= 2 ? 0.1 : 0.7, t % 4 >= 2 ? 0.32 : 0.92), hem: -0.055,
+    hands: [-1, 1].map((s) => ({ p: [s * 0.085 + 0.01 * Math.sin(w * 2 + s) * still, y + lapAt[1] + 0.046 + tap(s < 0 ? 7 : 6, s < 0 ? 0 : Math.PI), z + 0.205], d: norm([-s * 0.2, -0.16, 1]), up: norm([s * 0.12, 1, 0.16]), curl: 0.62 + 0.1 * Math.sin(w * 6 + s) * still - 0.1 * Math.sin(s) * still, pole: norm([s * 0.9, -0.6, -0.35]) })),
+    feet: floor ? [{ p: [0.13, 0.095, 0.3], yaw: 0.9, pitch: 0, pole: [-1, 0.32, 0.25] }, { p: [-0.11, 0.095, 0.42], yaw: -0.9, pitch: 0, pole: [1, 0.32, 0.25] }] : [{ p: [-0.13, 0.08, 0.47], yaw: -0.1, pitch: 0, pole: [-0.12, 0.6, 1] }, { p: [0.13, 0.08, 0.47], yaw: 0.1, pitch: 0, pole: [0.12, 0.6, 1] }], pad: 0, lap: 1, lapAt };
+};
 /** From one pose to another in the same chair. */
 const change = (a, b, at, time, more) => ({ time, at: (t) => { const k = soft(t / time), p = mixPose(a, b, k); return { pose: more ? more(p, t / time) : p, at }; } });
 
@@ -75,6 +113,23 @@ const sofaUp = (i) => (t) => {
   const pelvis = [0, mixN(a.pelvis[1], 0.925, ease((t - 0.52) / 0.75)), mixN(a.pelvis[2], 0.47, ease((t - 0.22) / 0.9))], torso = [mixN(a.torso[0], 0.03, k) + lean, mixN(0.05, 0, k), mixN(0.03, 0, k)], free = soft((t - 0.6) / 0.5), side = stand({ pelvis, torso, swing: [0.25 * (1 - k), 0.25 * (1 - k)] }), knee = (s) => ({ ...thigh(s), p: [s * 0.16, 0.655, 0.34] });
   return { pose: { ...st, pelvis, torso, head: lerp(a.head, [0, 0, 0], k), gaze: lerp(a.gaze, [0, 0, 1], k), smile: 0.55, brow: 0.4, blink: bump(t, 0.35, 0.6), mouth: 0, hem: mixN(-0.055, -0.085, k), hands: [0, 1].map((n) => mixPose(mixPose(a.hands[n], knee(n ? 1 : -1), soft(t / 0.42)), side.hands[n], free)), feet: [plant(t, 0.72, 1.06, a.feet[0], st.feet[0], 0.03), plant(t, 1.0, 1.34, a.feet[1], st.feet[1], 0.03)], pad: 0 }, at: seats[i] };
 };
+const lounge = rootOf(then(CHAIR, xf([0, 0, 0.04]))), loungeOut = (() => { const p = world(lounge, [0, 0, 0.5]); return root(p[0], p[2], lounge.yaw); })();
+/** Out of the armchair: the leg comes down, the hands push on the arms, and up. */
+function loungeUp(t) {
+  const a = lounging(0), st = rebase(stand({ torso: [0.03, 0, 0], smile: 0.6 }), loungeOut, lounge), u = t - 0.3, k = ease((u - 0.4) / 0.85), lean = Math.sin(clamp((u - 0.12) / 1.05) * Math.PI) * 0.5, pelvis = [0, mixN(a.pelvis[1], 0.925, ease((u - 0.52) / 0.75)), mixN(a.pelvis[2], 0.5, ease((u - 0.22) / 0.9))], torso = [mixN(a.torso[0], 0.03, k) + lean, mixN(a.torso[1], 0, k), mixN(a.torso[2], 0, k)], side = stand({ pelvis, torso, swing: [0.25 * (1 - k), 0.25 * (1 - k)] });
+  const flat = { p: [-0.15, 0.08, 0.5], yaw: -0.16, pitch: 0, pole: [-0.2, 0.5, 1] }, push = (s) => ({ ...a.hands[s < 0 ? 0 : 1], p: [s * 0.385, 0.645, 0.27] });
+  return { pose: { ...st, pelvis, torso, head: lerp(a.head, [0, 0, 0], k), gaze: lerp(a.gaze, [0, 0, 1], k), smile: 0.6, brow: 0.4, blink: bump(t, 0.35, 0.6), mouth: 0, hem: mixN(-0.055, -0.085, k), hands: [0, 1].map((n) => mixPose(mixPose(a.hands[n], push(n ? 1 : -1), soft(t / 0.5)), side.hands[n], soft((u - 0.55) / 0.5))), feet: [u < 0.6 ? plant(t, 0.02, 0.5, a.feet[0], flat, 0.05) : plant(u, 0.72, 1.06, flat, st.feet[0], 0.03), plant(u, 1.0, 1.34, a.feet[1], st.feet[1], 0.03)], pad: 0 }, at: lounge };
+}
+/** From standing to leaning back against something. */
+const leaners = [{ at: root(-0.8, 0.16, 0.2), sill: true, side: 1 }, { at: root(0, 0.16, -0.16), sill: true, side: -1 }, { at: root(SIDEBOARD.t[0] - 0.36, 0.495, -0.2), sill: false, side: -1 }], leanOut = leaners.map((l) => { const p = world(l.at, [0, 0, 0.36]); return root(p[0], p[2], l.at.yaw); });
+const leanBack = (i) => (t) => { const l = leaners[i], b = leaning(0, l.sill, l.side), a = rebase(stand({ torso: [0.03, 0, 0], smile: 0.55 }), leanOut[i], l.at), k = ease(t / LEAN), hands = mixPose(a, b, soft((t - 0.1) / (LEAN - 0.15))).hands, p = mixPose(a, b, k), dip = Math.sin(k * Math.PI); return { pose: { ...p, pelvis: add(p.pelvis, [0, -0.015 * dip, 0]), torso: add(p.torso, [0.13 * dip, 0, 0]), hands: hands.map((h, n) => ({ ...h, p: add(h.p, [(n ? 1 : -1) * 0.07 * dip, 0.03 * dip, 0]) })), blink: bump(t, 0.3, 0.55) }, at: l.at }; };
+const LEAN = 1.0, FLOOR = 1.9, rug = root(0.42, 3.55, -1.2), rugOut = (() => { const p = world(rug, [0, 0, 0.42]); return root(p[0], p[2], rug.yaw); })();
+/** Down to the floor: a deep bend, a hand behind for the last bit, then one leg slides forward. */
+function rugDown(t) {
+  const b = lazing(0), a = rebase(stand({ torso: [0.03, 0, 0], smile: 0.55 }), rugOut, rug), down = ease((t - 0.1) / 1.25), back = ease((t - 0.25) / 1.15), k = soft((t - 0.9) / 0.85), bent = Math.sin(clamp((t - 0.1) / 1.45) * Math.PI) ** 1.2;
+  const pelvis = [0, mixN(0.925, b.pelvis[1], down), mixN(0.42, 0, back)], torso = [mixN(0.03, b.torso[0], k) + 0.62 * bent, mixN(0, b.torso[1], k), mixN(0, b.torso[2], k) + 0.08 * bent], side = stand({ pelvis, torso, swing: [0.9 * bent, 0.35 * bent], bendBy: [0.3 + 0.7 * bent, 0.3 + 0.2 * bent] }), near = { ...b.feet[1], p: [0.12, 0.095, 0.42], pitch: 0, yaw: 0.12 };
+  return { pose: { ...b, pelvis, torso, head: add(lerp([0, 0, 0], b.head, k), [-0.35 * bent, 0, 0]), gaze: lerp([0, -0.1, 1], b.gaze, k), smile: 0.55, brow: 0.35, blink: bump(t, 0.6, 0.85), mouth: 0, hem: mixN(-0.085, -0.055, soft((t - 0.4) / 0.6)), hands: [mixPose(side.hands[0], b.hands[0], soft((t - 1.0) / 0.75)), mixPose(side.hands[1], b.hands[1], soft((t - 0.55) / 0.7))], feet: [mixPose(a.feet[0], b.feet[0], soft((t - 0.1) / 0.6)), t < 1.2 ? mixPose(a.feet[1], near, soft((t - 0.1) / 0.6)) : mixPose(near, b.feet[1], ease((t - 1.2) / 0.68))], pad: 0 }, at: rug };
+}
 const DOWN = 1.35, beside = world(chair, [-0.43, 0, 0.02]), deskOut = root(beside[0], beside[2], chair.yaw);
 /** From standing next to the chair to sitting at the desk. */
 function deskDown(t) {
@@ -100,11 +155,29 @@ const GROOVE = 0.7, flip = (f, T) => (t) => f(T - t), still = () => ({ ...stand(
 const parts = (list) => { const total = list.reduce((s, p) => s + p.time, 0); return { time: total, at: (t) => { for (const p of list) { if (t < p.time || p === list.at(-1)) return p.at(Math.min(t, p.time)); t -= p.time; } } }; };
 const doorX = (DOOR.x0 + DOOR.x1) / 2, inside = root(doorX, -0.75, 0), outside = { ...inside, yaw: Math.PI }, hub = root(-0.44, 1.74, 0.3), away = root(CW / 2 + 0.72, CDOOR.z, Math.PI / 2), back = { ...away, yaw: -Math.PI / 2 };
 const entry = [[doorX, 0.1], [-2.55, 0.86], [-1.9, 1.16], [-1.3, 1.16]], toSeat = [[[0.08, 2.18]], [[0.02, 2.4], [0.42, 2.86], [0.82, 3.0]]], toFloor = [[[0.02, 2.4], [0.44, 3.02], [1.0, 3.52]], [[0.04, 2.36], [0.32, 2.92], [0.24, 3.4], [-0.2, 3.7]]], flipped = (p) => [...p].reverse();
+// The way to each place where people hang out, and how they settle down there
+const HANG = {
+  chair: { pose: lounging, at: lounge, out: loungeOut, way: [[0.02, 2.4], [0.42, 2.86], [1.0, 3.2], [1.6, 3.3]], time: UP + 0.3, settle: (t) => loungeUp(UP + 0.3 - t) },
+  ...Object.fromEntries([['win0', [[-0.95, 1.3], [-1.08, 0.85]]], ['win1', [[0.12, 1.56], [0.42, 1.02]]], ['deck', [[-0.05, 1.12], [0.5, 0.78], [1.15, 1.08], [1.75, 1.36]]]].map(([name, way], i) => [name, { pose: (t) => leaning(t, leaners[i].sill, leaners[i].side), at: leaners[i].at, out: leanOut[i], way, time: LEAN, settle: leanBack(i) }])),
+  rug: { pose: lazing, at: rug, out: rugOut, way: [[0.04, 2.36], [0.32, 2.92], [0.34, 3.35]], time: FLOOR, settle: rugDown },
+};
 const danceIn = (i) => ({ time: GROOVE, at: (t) => ({ pose: mixPose(still(), dancing(4 - GROOVE + t), soft(t / GROOVE)), at: floors[i] }) }), danceOut = (i) => ({ time: GROOVE, at: (t) => ({ pose: mixPose(dancing(t), still(), soft(t / GROOVE)), at: floors[i] }) });
 const sitUp = (i) => ({ time: UP, at: sofaUp(i) }), sitDown = (i) => ({ time: UP, at: flip(sofaUp(i), UP) }), pick = (p, q) => ({ ...p, pad: soft((q - 0.2) / 0.45) }), put = (p, q) => ({ ...p, pad: 1 - soft((q - 0.35) / 0.45) }), arm = (p, q) => ({ ...p, hands: p.hands.map((h) => ({ ...h, p: add(h.p, [0, 0.07 * Math.sin(q * Math.PI), 0]) })) });
 /** Something that goes on for as long as you like: a plain half, and one with something special in it. */
 const loop = (name, f, at, special = true) => ({ [name]: { time: 2, loop: true, at: (t) => ({ pose: f(t), at }) }, ...(special ? { [`${name}!`]: { time: 2, loop: true, at: (t) => ({ pose: f(2 + t), at }) } } : {}) });
 /** Every place somebody can be in, and every way from one to the next. "a>b" goes from a to b. */
+const AWAY = 0.9, out = (q) => soft((q - 0.15) / 0.55);
+/** Takes a phone or a laptop out and puts it away again. */
+const withTool = (name, tool, pose, use, at) => {
+  const key = tool === 'Phone' ? 'phone' : 'lap', with0 = use(0), a = { held: with0.held ?? 0, lapAt: with0.lapAt ?? [0, 0, 0], ...pose(0) }, b = { lapAt: [0, 0, 0], held: 0, ...with0 }, arc = (p, q) => ({ ...p, feet: p.feet.map((f, n) => (n === 0 && tool === 'Work' ? { ...f, p: add(f.p, [0, 0, 0.12 * Math.sin(clamp(q) * Math.PI)]) } : f)) });
+  return { ...loop(name + tool, use, at), [`${name}>${name}${tool}`]: change(a, b, at, AWAY, (p, q) => ({ ...arc(p, q), [key]: out(q) })), [`${name}${tool}>${name}`]: change(b, a, at, AWAY, (p, q) => ({ ...arc(p, q), [key]: out(1 - q) })) };
+};
+const TOOLS = [
+  ...[0, 1].flatMap((i) => [[`sofa${i}`, 'Phone', watching, texting(watching, 1, [0.1, 0.79, 0.32]), seats[i]], [`sofa${i}`, 'Work', watching, working(false), seats[i]]]),
+  ['chair', 'Phone', lounging, texting(lounging, 1, [0.1, 0.81, 0.31]), lounge], ['chair', 'Work', lounging, working(false), lounge],
+  ['rug', 'Phone', lazing, texting(lazing, 0, [0.12, 0.56, 0.24]), rug], ['rug', 'Work', lazing, working(true), rug],
+  ...['win0', 'win1', 'deck'].map((name, i) => [name, 'Phone', HANG[name].pose, texting(HANG[name].pose, 1, [0.11, 1.08, 0.45]), leaners[i].at]),
+];
 export const CLIPS = {
   corner: {
     ...loop('desk', browsing, chair), ...loop('type', coding, chair), nap: { time: 4, loop: true, at: (t) => ({ pose: napping(t), at: chair }) },
@@ -119,6 +192,10 @@ export const CLIPS = {
       [`hub>sofa${i}`]: parts([walk(hub, sofaOuts[i], toSeat[i]), sitDown(i)]), [`sofa${i}>hub`]: parts([sitUp(i), walk(sofaOuts[i], hub, flipped(toSeat[i]))]),
       [`hub>dance${i}`]: parts([walk(hub, floors[i], toFloor[i]), danceIn(i)]), [`dance${i}>hub`]: parts([danceOut(i), walk(floors[i], hub, flipped(toFloor[i]))]),
     }))),
+    ...Object.assign({}, ...Object.entries(HANG).map(([name, h]) => ({
+      ...loop(name, h.pose, h.at), [`hub>${name}`]: parts([walk(hub, h.out, h.way), { time: h.time, at: h.settle }]), [`${name}>hub`]: parts([{ time: h.time, at: flip(h.settle, h.time) }, walk(h.out, hub, flipped(h.way))]),
+    }))),
+    ...Object.assign({}, ...TOOLS.map((tool) => withTool(...tool))),
   },
 };
 export const NAMES = Object.entries(CLIPS).flatMap(([set, list]) => Object.keys(list).map((n) => `${set}/${n}`));

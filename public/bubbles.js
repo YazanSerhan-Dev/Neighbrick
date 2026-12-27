@@ -1,7 +1,22 @@
 // Speech bubbles. This file only thinks about time and place, the bubbles themselves are in room.js.
 
-const TAIL = 16, GAP = 6, EDGE = 6;
+const TAIL = 16, GAP = 6, EDGE = 6, NEXT = 3;
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+
+/**
+ * Names of people who stand close to each other. The one in front keeps its place, the others go up.
+ * `x` is the middle of a name, `y` its lower edge and `lift` how far up it already is, so that two
+ * people who both move don't change places all the time. Gives back how far up each one goes.
+ */
+export function stack(names) {
+  const placed = [], lifts = new Map();
+  for (const n of [...names].sort((a, b) => b.y - b.lift - (a.y - a.lift))) {
+    let { y } = n;
+    for (const p of [...placed].sort((p, q) => q.y - p.y)) if (Math.abs(p.x - n.x) < (p.w + n.w) / 2 + NEXT && y - n.h < p.y + NEXT && p.y - p.h < y + NEXT) y = p.y - p.h - NEXT;
+    placed.push({ ...n, y }); lifts.set(n.id, n.y - y);
+  }
+  return lifts;
+}
 
 /** How long a bubble stays: long enough to notice it and read it. */
 export const readingTime = (text) => Math.min(16_000, 5000 + [...text].length * 70);
