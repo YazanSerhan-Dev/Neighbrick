@@ -79,6 +79,7 @@ export function createActor(id, clips, walkway, random = Math.random) {
   let at = null;       // { place, spot }, or null when they are not at home
   let goal = null;
   let clip = null, i = 0, pause = 0, plain = 0;
+  let speaks = null;   // whether they say something, or null when nobody can know
 
   function firstStep(place, from, to) {
     const queue = [[from, null]], seen = new Set([from]);
@@ -96,6 +97,8 @@ export function createActor(id, clips, walkway, random = Math.random) {
   }
   const rest = () => { // go on with what they are doing, now and then with something special in it
     const name = `${at.place}/${at.spot}`, special = `${name}!`;
+    // Somebody who just sits there moves the mouth only if there is a voice to it
+    if (speaks !== null && clips[special] && HANG.includes(at.spot.replace(/Work|Phone/, ''))) return speaks ? special : name;
     plain = clips[special] && plain > 0 && random() < 0.45 ? 0 : plain + 1;
     return plain === 0 ? special : name;
   };
@@ -138,6 +141,8 @@ export function createActor(id, clips, walkway, random = Math.random) {
       clip = decide(); i = 0;
       return clip ? { clip, i: i++ } : null;
     },
+    /** True while they are saying something, false when their microphone is quiet, null when they aren't on the line. */
+    speak(does) { speaks = does; },
     /** Starts the movement again from its first picture, for when a picture got lost. */
     again() { i = 0; },
     leave() { walkway.leave(id); },

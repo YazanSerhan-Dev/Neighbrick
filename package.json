@@ -1,6 +1,6 @@
 {
   "name": "neighbrick",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "A street on your desktop where every building is a real computer.",
   "type": "module",

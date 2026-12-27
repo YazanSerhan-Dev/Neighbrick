@@ -4,6 +4,7 @@ import { kindsOf, PEOPLE, PLAIN_DESK } from '../lib/desk.js';
 import { joined, readingTime, spread, stack } from './bubbles.js';
 import { HOUSE, houseFor } from './house.js';
 import { paintScreen } from './onscreen.js';
+import { createMic } from './mic.js';
 import { createLayer, createPlayer, loadPerson } from './player.js';
 import { screenDrawer } from './screens.js';
 import { castOf, createActor, createWalkway, seatsFor, wishOf } from './stage.js';
@@ -35,7 +36,7 @@ let data = null, house = houseFor(1, room), scale = 1, box = { w: innerWidth, h:
 let residents = new Map(); // id -> { who, player, corner, shown, lit, canvases, tag, head }
 let seats = new Map();
 let troubles = 0;
-const walkway = createWalkway();
+const walkway = createWalkway(), mic = createMic();
 // Your number changes when you join another street, but you are still you
 const key = (who) => (who.own ? 'me' : who.id);
 
@@ -189,7 +190,7 @@ function sentNow({ lines }) {
 function sayWho(r) {
   const { who, tag } = r, name = who.own ? 'You' : who.name || 'A neighbour', doing = describeDoing(who);
   tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = doing.replace('hanging out, ', ''); // the empty chair says it too
-  r.head.textContent = name;
+  r.head.firstChild.textContent = name;
   r.button.title = describeDesk(who);
   r.button.setAttribute('aria-label', `${name}, ${doing}. ${describeDesk(who)}`);
 }
@@ -209,6 +210,8 @@ function cornerButton(onClick) {
 function moveIn(who) {
   const r = { who, player: null, person: null, canvases: [], shown: null, lit: true, wish: null, head: document.createElement('div') };
   r.head.className = 'head'; r.head.hidden = true; $('heads').append(r.head);
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.append(document.createElementNS('http://www.w3.org/2000/svg', 'use')); icon.toggleAttribute('hidden', true);
+  r.head.append(document.createElement('span'), icon);
   Object.assign(r, cornerButton(() => (r.who.own ? window.pc.openDetails('inside') : window.pc.openVisitMenu(r.who.id))));
   r.button.addEventListener('contextmenu', (event) => { event.preventDefault(); if (r.who.own) window.pc.openMenu(); else window.pc.openVisitMenu(r.who.id); });
   return r;
@@ -266,9 +269,10 @@ function show(next) {
   $('house').style.setProperty('--home', `${house.home.h / HOUSE * box.w}px`);
 
   $('hang').hidden = false; $('hang').textContent = data.me.hang ? 'Back to my desk' : 'Hang out'; $('hang').classList.toggle('there', data.me.hang);
-  $('news').hidden = !data.news; $('news').textContent = data.news;
-  $('update').hidden = !data.update || !$('news').hidden;
-  $('share').hidden = !data.askToShare || !$('news').hidden || !$('update').hidden;
+  mic.show(data, residents);
+  $('news').hidden = !data.news || mic.asks; $('news').textContent = data.news;
+  $('update').hidden = !data.update || !$('news').hidden || mic.asks;
+  $('share').hidden = !data.askToShare || !$('news').hidden || !$('update').hidden || mic.asks;
   paintAll();
 }
 
@@ -310,6 +314,7 @@ function hangNames() {
     if (!lifts.has(r)) { r.lift = 0; continue; }
     r.lift = still.matches ? lifts.get(r) : (r.lift ?? 0) + (lifts.get(r) - (r.lift ?? 0)) * 0.2;
     r.point.y -= r.lift;
+    if (!r.who.own) mic.from(r.who.id, r.point.x / box.w);
     r.head.style.transform = `translate(${r.point.x.toFixed(1)}px, ${r.point.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }

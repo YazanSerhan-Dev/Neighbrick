@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="room.css">
 </head>
 <body>
+<svg hidden aria-hidden="true">
+  <symbol id="mic-on" viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="10" rx="3" fill="currentColor"/><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18"/></symbol>
+  <symbol id="mic-off" viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18M3 2.5l14 15"/></symbol>
+  <symbol id="deaf" viewBox="0 0 20 20"><path d="M3 7.5v5h3l4.5 4v-13l-4.5 4zM13.5 7.5l4 5M17.5 7.5l-4 5"/></symbol>
+</svg>
 <main id="house" aria-label="The room">
   <canvas id="places" aria-hidden="true"></canvas>
   <canvas id="people" aria-hidden="true"></canvas>
@@ -16,6 +21,8 @@
     <p id="news" role="status" hidden></p>
     <div id="update" class="sign" role="status" hidden><span>Update ready</span> <button type="button" id="restart">Restart</button> <button type="button" class="plain" id="later">Later</button></div>
     <div id="share" class="sign" role="status" hidden><span>Friends can’t see your screens yet, or what you’re doing.</span> <button type="button" id="share-yes">Show them</button> <button type="button" class="plain" id="share-no">Not now</button></div>
+    <div id="voice-ask" class="sign" role="status" hidden><span>Voices go straight to your friends’ PCs, so your friends can see your internet address. Your microphone is only on while its button is lit.</span> <button type="button" id="voice-yes">Turn voice on</button> <button type="button" class="plain" id="voice-no">Not now</button></div>
+    <p id="voice-note" class="sign" role="status" hidden></p>
   </div>
   <div id="bar">
   <section id="chat" aria-label="Chat" hidden>
@@ -28,6 +35,7 @@
     </form>
   </section>
   <button type="button" id="hang" hidden>Hang out</button>
+  <button type="button" id="mic" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#mic-off"/></svg></button>
   </div>
   <p id="heard" class="only-heard" aria-live="polite"></p>
 </main>

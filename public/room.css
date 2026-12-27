@@ -18,8 +18,15 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .free .tag { left: 50%; bottom: auto; top: 50%; transform: translate(-50%, -50%); background: none; box-shadow: inset 0 0 0 1px rgb(251 241 226 / .5); padding: 7px 14px 8px; }
 .free:hover .tag, .free:focus-visible .tag { background: var(--lamp); color: #2a1c08; box-shadow: none; }
 .head { position: absolute; left: 0; top: 0; padding: 2px 8px 3px; border-radius: 4px; background: rgb(24 16 28 / .7); font-weight: 600; font-size: clamp(10px, 1.3vw, 15px); white-space: nowrap; will-change: transform; pointer-events: none; }
+.head { display: flex; align-items: center; gap: 5px; transition: background .12s, color .12s; }
+.head svg, #mic svg { flex: none; width: 1.05em; height: 1.05em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.head.muted svg { opacity: .7; }
+.head.calling svg { animation: calling 1s ease-in-out infinite alternate; }
+.head.talks, .tag.talks { background: var(--lamp); color: #2a1c08; }
+@keyframes calling { from { opacity: .2; } to { opacity: .8; } }
 #signs { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: grid; justify-items: center; gap: 6px; font-size: clamp(11px, 1.6vw, 15px); }
 #news, .sign { margin: 0; padding: 6px 12px 7px; border-radius: 4px; background: var(--lamp); color: #2a1c08; font-weight: 600; text-align: center; }
+#voice-ask, #voice-note { max-width: 470px; font-weight: 500; text-wrap: balance; }
 .sign { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; -webkit-app-region: no-drag; }
 .sign button { padding: 5px 10px 6px; border: 0; border-radius: 3px; font: inherit; color: var(--lamp); background: #2a1c08; cursor: pointer; }
 .sign .plain { color: inherit; background: none; box-shadow: inset 0 0 0 1px rgb(42 28 8 / .5); }
@@ -47,6 +54,11 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #hang:hover { background: #ffe08f; }
 #hang.there { color: var(--ink); background: rgb(24 16 28 / .82); }
 #hang.there:hover { background: #4a3850; }
+#mic { flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 8px; color: var(--ink); background: rgb(24 16 28 / .82); cursor: pointer; }
+#mic svg { display: block; width: 21px; height: 21px; margin: auto; }
+#mic:hover { background: #4a3850; }
+#mic.on { color: #2a1c08; background: var(--lamp); }
+#mic.on:hover { background: #ffe08f; }
 #chat { flex: 0 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 6px; cursor: auto; }
 #say { display: flex; gap: 6px; padding: 5px; margin: 0; border-radius: 8px; background: rgb(24 16 28 / .82); }
 #say button { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 5px; font: inherit; font-weight: 600; color: var(--ink); background: none; cursor: pointer; }
@@ -73,4 +85,4 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #lines .waiting p { opacity: .55; }
 .only-heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 640px) { .bubble { padding: 4px 7px 5px; border-radius: 9px; } #bar { bottom: 12px; font-size: 13px; } #hang { padding: 0 10px 1px; } #lines { padding: 2px 10px 8px; max-height: max(90px, calc(var(--home, 300px) - 62px)); } }
-@media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bubble, .head.calling svg { animation: none; } }

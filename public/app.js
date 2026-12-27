@@ -467,6 +467,7 @@ window.pc.onStreet((next) => {
     fill('name', street.name);
     $('hide-away').checked = street.hideAway;
     $('share-desk').checked = street.shareDesk;
+    $('use-voice').checked = street.voice;
   }
   showLists(street);
   if (inside && !street.neighbours.some((n) => n.id === inside)) goInside(null); // they moved out
@@ -490,6 +491,7 @@ $('name').addEventListener('change', () => window.pc.changeStreet({ name: $('nam
 $('hide-away').addEventListener('change', () => window.pc.changeStreet({ hideAway: $('hide-away').checked }));
 
 $('share-desk').addEventListener('change', () => window.pc.shareDesk($('share-desk').checked));
+$('use-voice').addEventListener('change', () => window.pc.useVoice($('use-voice').checked));
 window.pc.onLook((look) => { document.querySelector(`input[name=look][value=${look}]`).checked = true; });
 $('looks').addEventListener('change', () => window.pc.setLook(document.querySelector('input[name=look]:checked').value));
 

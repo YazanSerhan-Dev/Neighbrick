@@ -83,7 +83,7 @@ Neighbrick has a second look. Right-click your building and choose **Look**, the
 **Room**. You get a window with a house that is cut open: a corner for everyone on your
 street, and a living room below that you share.
 
-![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Speech bubbles hang above three of them](docs/room.webp)
+![A house cut open. At the top are small rooms, each with a desk and different screens, and people at two of the desks. Below is a living room: two people sit on the sofa and play a game on the TV, one leans at the window with a phone, and one sits in the armchair with a laptop. Small microphones next to the names say who can be heard, and the name of whoever talks is lit. Speech bubbles hang above three of them](docs/room.webp)
 
 Your corner has the screens you really have. Three screens on your desk are three screens
 in the room, in the same order, turned the same way and about as big. A laptop is a laptop.
@@ -112,8 +112,27 @@ Press **Hang out** at the bottom of the living room, and you get up from your de
 the others there. There is a place for all seven of you: on the sofa, in the armchair, at
 the window, by the record player and on the rug. You still do there what you do on your PC:
 with a laptop on your knees if you code, write or draw, with your phone if you chat or
-browse, and otherwise you just talk. Your friends see you come in a few seconds later. **Back to my desk** takes you back, and so does
-closing the room. After ten minutes without touching the PC you go and sleep at your desk.
+browse, and otherwise you just talk. Your friends see you come in a few seconds later.
+**Back to my desk** takes you back, and so does closing the room. After ten minutes without
+touching the PC you go and sleep at your desk, unless friends are talking to you.
+
+### Voice
+
+While you hang out you can really talk. Press the microphone next to **Back to my desk**.
+The first time, the app tells you what that means and asks if you want it. After that you
+hear your friends as soon as you come over, each from the side where they are in the room.
+The name of whoever talks lights up.
+
+- Your microphone is off when you come over, and only on while its button is lit. It turns
+  itself off when you go back to your desk, close the room, lock the screen or let the PC
+  sleep. The menu near the clock can turn it off too.
+- A crossed-out microphone next to a name means that they hear you, but theirs is off. A
+  crossed-out speaker means that they can't hear you: they haven't turned voice on, have an
+  older version, or their PC can't be reached.
+- Voices go straight from PC to PC. Some internet connections don't allow that, often mobile
+  ones and those of schools and companies. Then the room tells you who you can't talk to.
+- Headphones sound best.
+- To stop hearing each other, untick **Hear each other in the living room** under **Street**.
 
 ### Chat
 
@@ -219,14 +238,15 @@ systems yet.
 ## Privacy
 
 - Nothing about you or your PC leaves your computer until you start or join a street.
-  The app's windows can never use the internet. Only two files can:
-  [`lib/street.js`](lib/street.js) and [`desktop/updates.js`](desktop/updates.js).
+  The app's windows can't load anything from the internet. Only two files can use it,
+  [`lib/street.js`](lib/street.js) and [`desktop/updates.js`](desktop/updates.js), and, if
+  you turn on voice, [`public/voice.js`](public/voice.js).
 - The app looks for a new version on GitHub every six hours. GitHub can see your
   internet address then, like any website you visit. You can turn this off under
   **My PC**.
-- On a street, your neighbours see your mood, whether you are away, your number of floors, the parts and
-  colour of your building, the name you typed, if any, and the rooms you opened to
-  visitors. All rooms are closed at first, and so is the museum. Friends never see
+- On a street, your neighbours see your mood, whether you are away, your
+  number of floors, the parts and colour of your building, the name you typed, if any, and
+  the rooms you opened to visitors. All rooms are closed at first, and so is the museum. Friends never see
   where your residents are or what they are called. What is sent is decided in
   `publicView` in [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
   [`desktop/main.js`](desktop/main.js). **Look calm when I'm away** hides that you
@@ -241,18 +261,27 @@ systems yet.
   their size in steps of 128 pixels, whether it is a laptop, one word like `lab` for any
   coding tool that you use, and the same for the app on each screen. That is sent after an
   app was there for a while, not for every glance. It is never the name of an app, or
-  anything that is in it. What is sent is decided in [`lib/desk.js`](lib/desk.js). Who you are in the room is sent if you chose
-  somebody, and also that you hang out when you press that button.
+  anything that is in it. What is sent is decided in [`lib/desk.js`](lib/desk.js). Who you
+  are in the room is sent if you chose somebody, and also that you hang out when you press
+  that button, and whether you can hear the others.
 - Knocks, gifts and the chat can be seen by everyone on the street. What you type is sent
   when you press Enter, and nobody sees that you are typing.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
   can't read them, but it can see your internet address, and when messages are sent. It
   keeps them for 12 hours, still encrypted. All have the same size, except when you write a
-  lot at once.
-  Your neighbours can't see your address.
-- Anyone who has the invite can join, read the street and pretend to be someone on
-  it. Treat it like a key.
+  lot at once. Your neighbours can't see your address, unless you turn on voice.
+- Voice is off until you turn it on. While you hang out with it, your PC connects straight to
+  the PCs of the friends who are there and have it on too, so they can find out your internet
+  address, and you theirs. An address says roughly where you live and who your internet
+  provider is. To connect, each PC asks a public server of Cloudflare for its own address, so
+  Cloudflare sees that address too. The addresses travel encrypted over the street, like
+  everything else.
+- What you say is encrypted from PC to PC. It is never recorded, and never passes through a
+  server. The app can use the microphone only in the living room and only after your click.
+  Friends see whether it is on.
+- Anyone who has the invite can join, read the street, listen in the living room and pretend
+  to be someone on it. You always see who is there. Treat the invite like a key.
 - App names are never saved, shown or sent, and window titles are never read. A small
   script, [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), looks at which app is in
   front and which one is on each screen, and passes on only their rooms, such as `library`
