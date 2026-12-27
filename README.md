@@ -78,6 +78,37 @@ no room yet, and you can add them to the list in
 
 Under **Rooms** you can look a year ahead and tick the rooms that friends may visit.
 
+## The room
+
+Neighbrick has a second look. Right-click your building and choose **Look**, then
+**Room**. You get a window with a house that is cut open: a corner for everyone on your
+street, and a living room below that you share.
+
+![A house cut open. At the top are four small rooms, each with a desk and different screens, and people at two of them. Below is a living room where the other two sit on the sofa and play a game on the TV](docs/room.webp)
+
+Your corner has the screens you really have. Three screens on your desk are three screens
+in the room, in the same order, turned the same way and about as big. A laptop is a laptop.
+The walls have the colour of your building, and the clock tells your time.
+
+| You use | In the room you |
+| --- | --- |
+| Games | Sit on the sofa and play |
+| Video apps | Sit on the sofa and watch |
+| Music apps | Dance |
+| Coding tools, documents and mail | Type at your desk |
+| Anything else | Sit at your desk |
+| Nothing for ten minutes | Fall asleep at your desk |
+
+The sofa has two seats and two people can dance. Whoever comes later stays at their desk.
+When a friend's PC is off, the lights in their corner are off too.
+
+Friends see your screens and what you are doing only if you turn on **Show my screens and
+what I'm doing** under **Street**. The room asks you once. What is on the screens in the
+room is always made up, it only shows the kind of app.
+
+Click your corner to go inside your building, or a friend's corner to visit them. Drag the
+living room to move the window, and choose under **You in the room** who you want to be.
+
 ## Trips
 
 Now and then two residents pack the van and drive off. After a few hours or days they
@@ -175,6 +206,13 @@ systems yet.
   hours are never sent, and you can take a part down under **Building**.
 - An open room shows friends what kind of apps you use and, by its size, roughly how
   much. They don't see when you are in it, and nothing tells them about closed rooms.
+- Friends see your screens and what kind of app you use only after you turn on **Show my
+  screens and what I'm doing**. Then they get how many screens you have, how they stand and
+  their size in steps of 128 pixels, whether it is a laptop, and one word like `lab` for any
+  coding tool. That word is sent after you have used such an app for a while, not for every
+  glance. It is never the name of an app, or anything that is on your screens. What is sent
+  is decided in [`lib/desk.js`](lib/desk.js). Who you are in the room is sent if you chose
+  somebody.
 - Knocks and gifts can be seen by everyone on the street.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
@@ -208,6 +246,9 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start
 ```
+
+The people and places in the room are films made with the small 3D studio in
+[`studio`](studio/README.md). You only need it to change how they look or move.
 
 `npm run build` makes the installer in the `dist` folder. To run the tests:
 

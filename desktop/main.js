@@ -1,8 +1,9 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, net, powerMonitor, protocol, screen, session, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cleanPerson, createDoing, deskOf } from '../lib/desk.js';
 import { createEvents, EXAMPLE_EVENTS } from '../lib/events.js';
 import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
@@ -11,10 +12,10 @@ import { onlyOpen, ROOMS, roomsGrown } from '../lib/rooms.js';
 import { NO_FINDS } from '../lib/trips.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { deliveredNews, eventNews, GIFTS, growthNews, roomNews, tripNews, visitNews } from '../public/words.js';
+import { deliveredNews, eventNews, GIFTS, growthNews, PEOPLE_NAMES, roomNews, tripNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife, openTrips } from './life-file.js';
-import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
+import { boundsFor, cleanSize, defaultSpot, ROOM, roomBounds, sameScreen, SIZES, windowSize } from './place.js';
 import { measureDisk } from './space.js';
 import { loadStreet, saveStreet } from './street-file.js';
 import { createUpdates } from './updates.js';
@@ -23,8 +24,13 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '' };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '', look: 'building', roomSpot: null, roomInFront: false, person: null, shareDesk: false, askedToShare: false };
 let building = null;
+let room = null;        // the other look: a window with everyone's corner and the living room
+let roomShape = 0.82;   // how high it is for its width, which depends on how many people live there
+let battery;            // not known until the sensors have said something
+let readings = 0;
+const steadyDoing = createDoing();
 let details = null;
 let tray = null;
 let live = null;
@@ -48,6 +54,7 @@ const RELAY = cleanRelay(process.env.STREET_RELAY);
 let street = null; // the live connection, or null when you live alone
 let streetInfo = { secret: null, name: '', hideAway: false };
 
+const PAGES = 'neighbrick'; // the address of the room's own files, never of anything on the internet
 const OPENABLE = [...ROOMS, 'museum']; // what you can open to visitors
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const streetFile = () => join(app.getPath('userData'), 'street.bin');
@@ -58,7 +65,10 @@ function loadSettings() {
     if (Number.isFinite(saved.spot?.x) && Number.isFinite(saved.spot?.bottom)) settings.spot = { x: saved.spot.x, bottom: saved.spot.bottom };
     settings.size = cleanSize(saved.size);
     settings.color = cleanColor(saved.color) ?? 0;
-    for (const key of ['inFront', 'visible', 'colorPicked', 'updates', 'problems']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    if (saved.look === 'room') settings.look = 'room';
+    if ([saved.roomSpot?.x, saved.roomSpot?.bottom, saved.roomSpot?.width].every(Number.isFinite)) settings.roomSpot = { x: saved.roomSpot.x, bottom: saved.roomSpot.bottom, width: saved.roomSpot.width };
+    settings.person = cleanPerson(saved.person);
+    for (const key of ['inFront', 'visible', 'colorPicked', 'updates', 'problems', 'roomInFront', 'shareDesk', 'askedToShare']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
     if (typeof saved.version === 'string') settings.version = saved.version;
     for (const [name, { left, told }] of Object.entries(saved.disks ?? {})) if (/^[A-Z]$/.test(name)) settings.disks[name] = { left: Number(left) || 0, told: Number(told) || 0 };
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
@@ -83,10 +93,17 @@ function announce(...texts) {
   refresh();
 }
 
+/** Your real screens. Not known in the first moments, because a laptop looks like any other PC until then. */
+function myDesk() {
+  if (battery === undefined && readings < 10) return null;
+  return deskOf(screen.getAllDisplays(), screen.getPrimaryDisplay().id, battery ?? null);
+}
+
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
   const { mood, floors, parts, color } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS };
+  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms), finds: settings.openRooms.includes('museum') ? live.trips.finds : NO_FINDS,
+    person: settings.person, doing: settings.shareDesk ? live.doing : null, desk: settings.shareDesk ? myDesk() : null };
 }
 
 function paint(color) {
@@ -115,6 +132,7 @@ function sendStreetToDetails() {
     invite: street ? toInvite(streetInfo.secret) : '',
     name: streetInfo.name,
     hideAway: streetInfo.hideAway,
+    shareDesk: settings.shareDesk,
     status: street?.status ?? 'off',
     full: street?.full ?? false,
     neighbours: neighbours(),
@@ -177,8 +195,9 @@ function place() {
 }
 
 function updateVisibility() {
+  if (settings.visible && settings.look === 'room' && live !== null) openRoom(); else closeRoom();
   if (!building) return;
-  const want = settings.visible && !steppedAside && live !== null;
+  const want = settings.visible && settings.look === 'building' && !steppedAside && live !== null;
   if (want === building.isVisible()) return;
   if (want) {
     place();
@@ -192,7 +211,21 @@ function refresh() {
   if (!data) return;
   place();
   building?.webContents.send('shown', { ...data, trips: live?.trips ?? null, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
+  sendRoom();
   tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
+}
+
+/** Everything the room shows. Like friends get it, plus your own desk. */
+function sendRoom() {
+  if (!room || !live) return;
+  const { mood, color } = live.public;
+  room.webContents.send('room', {
+    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk() },
+    neighbours: neighbours().map(({ id, name, mood, color, person, doing, desk }) => ({ id, name, mood, color, person, doing, desk })),
+    news: news[0]?.text ?? '',
+    update: updateToOffer(),
+    askToShare: neighbours().length > 0 && !settings.shareDesk && !settings.askedToShare,
+  });
 }
 
 const ASK_AGAIN_MS = 24 * 60 * 60_000;
@@ -253,9 +286,13 @@ function tellTrips() {
   if (live) details?.webContents.send('live', live);
 }
 
-function onReading({ mood, here, facts, room, lately, music, ...data }) {
+const canBeSeen = (window) => window !== null && window.isVisible() && !window.isMinimized();
+
+function onReading({ mood, here, sensed, facts, room: activity, lately, music, ...data }) {
+  readings++;
+  if (sensed) battery = facts.battery;
   const before = grown(life.hours), roomsBefore = roomsGrown(life.rooms);
-  life.add({ mood, here, room, music });
+  life.add({ mood, here, room: activity, music });
   const { floors, parts } = grown(life.hours), rooms = roomsGrown(life.rooms);
   const travelled = trips.step({ here, floors });
   live = {
@@ -263,6 +300,8 @@ function onReading({ mood, here, facts, room, lately, music, ...data }) {
     events: eventsNow(facts),
     // The inside of your building. Friends get only the rooms you opened, in forNeighbours.
     rooms, room: lately, music, trips: trips.view(),
+    // For the room: what kind of app you use, once you have used it for a while
+    doing: steadyDoing(lately ?? (music ? 'band' : null)),
     life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
@@ -272,8 +311,9 @@ function onReading({ mood, here, facts, room, lately, music, ...data }) {
   // Step aside only for a full-screen app on the same screen as the building
   const physical = data.fullScreenOn && screen.screenToDipRect(null, data.fullScreenOn);
   steppedAside = sameScreen(physical, currentDisplay().bounds);
+  if (room) room.setAlwaysOnTop(settings.roomInFront && !sameScreen(physical, screen.getDisplayMatching(room.getBounds()).bounds));
   // News waits until somebody is there to read it
-  if (news.length && here && building?.isVisible() && (news[0].left -= 2) < 0) news.shift();
+  if (news.length && here && (canBeSeen(building) || canBeSeen(room)) && (news[0].left -= 2) < 0) news.shift();
   tellStreet();
   refresh();
   updateVisibility();
@@ -301,7 +341,55 @@ function createBuilding() {
   building.loadFile(here('../public/desktop.html'));
 }
 
-/** `at` is what you see first: 'event', 'inside' (your rooms) or the id of a neighbour (theirs). */
+const roomArea = () => (settings.roomSpot ? screen.getDisplayNearestPoint({ x: Math.round(settings.roomSpot.x + settings.roomSpot.width / 2), y: Math.round(settings.roomSpot.bottom - 40) }) : screen.getPrimaryDisplay()).workArea;
+
+/** Setting the shape makes the window a little smaller, so the size has to come after it. */
+function fitRoom(spot) {
+  room.setAspectRatio(1 / roomShape);
+  room.setBounds(roomBounds(spot, roomShape, roomArea()));
+}
+
+function openRoom() {
+  if (room) return;
+  room = new BrowserWindow({
+    ...roomBounds(settings.roomSpot, roomShape, roomArea()), minWidth: ROOM.min, show: false, frame: false, backgroundColor: '#211826',
+    maximizable: false, fullscreenable: false, alwaysOnTop: settings.roomInFront, title: 'Neighbrick', icon: buildingIcon(4), webPreferences: WEB,
+  });
+  const mine = room, quietly = readings <= 1; // when the PC starts, it shouldn't take the keyboard from you
+  fitRoom(settings.roomSpot);
+  lockDown(room);
+  const keepSpot = () => {
+    if (room !== mine || mine.isMinimized()) return;
+    const { x, y, width, height } = mine.getBounds();
+    settings.roomSpot = { x, bottom: y + height, width };
+    saveSettings();
+  };
+  room.on('moved', keepSpot);
+  room.on('resized', keepSpot);
+  room.on('session-end', () => keepAll());
+  // Closed by you, not by us: then it stays closed until you open it again
+  room.on('closed', () => { if (room !== mine) return; room = null; if (!leaving) setSetting('visible', false); });
+  room.once('ready-to-show', () => { if (room === mine) quietly ? mine.showInactive() : mine.show(); });
+  room.loadURL(`${PAGES}://app/public/room.html`);
+}
+
+function closeRoom() {
+  if (!room) return;
+  const old = room;
+  room = null;
+  old.destroy();
+}
+
+/** The room's page plays films, and a page can only read files that come from an address of its own. */
+function servePages() {
+  protocol.handle(PAGES, (request) => {
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    if (!/^\/(public|lib)(\/[\w-]+)+\.(html|css|js|json|webp|bin)$/.test(path)) return new Response('', { status: 404 });
+    return net.fetch(pathToFileURL(here(`..${path}`)).href).catch(() => new Response('', { status: 404 }));
+  });
+}
+
+/** `at` is what you see first: 'event', 'inside' (your rooms), 'street' or the id of a neighbour (theirs). */
 function openDetails(at = null) {
   if (details) {
     if (at) details.webContents.send('look-at', at);
@@ -315,7 +403,7 @@ function openDetails(at = null) {
   details.removeMenu();
   lockDown(details);
   details.once('ready-to-show', () => details?.show());
-  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); if (at) details?.webContents.send('look-at', at); });
+  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); details?.webContents.send('look', settings.look); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); if (at) details?.webContents.send('look-at', at); });
   details.on('closed', () => { details = null; preview = null; exampleEvent = null; stopMeasuring?.(); stopMeasuring = null; places = []; refresh(); });
   details.loadFile(here('../public/index.html'));
 }
@@ -324,9 +412,38 @@ function setSetting(key, value) {
   settings[key] = value;
   saveSettings();
   if (key === 'inFront') building?.setAlwaysOnTop(value);
+  if (key === 'roomInFront') room?.setAlwaysOnTop(value);
   if (key === 'size') { place(); details?.webContents.send('size', value); }
+  if (key === 'look') details?.webContents.send('look', value);
   updateVisibility();
   buildMenu();
+}
+
+function setLook(look) {
+  settings.visible = true;
+  setSetting('look', look === 'room' ? 'room' : 'building');
+  refresh();
+}
+
+function setPerson(person) {
+  setSetting('person', cleanPerson(person));
+  tellStreet();
+  refresh();
+}
+
+/** Whether friends may see your screens and what kind of app you use. */
+function shareDesk(on) {
+  settings.askedToShare = true;
+  setSetting('shareDesk', on);
+  tellStreet();
+  refresh();
+  sendStreetToDetails();
+}
+
+function moveBack() {
+  if (settings.look === 'room') { settings.roomSpot = null; if (room) fitRoom(null); } else settings.spot = null;
+  saveSettings();
+  place();
 }
 
 function setSize(size) {
@@ -341,18 +458,22 @@ let menu = null;
 function buildMenu() {
   const startsWithWindows = app.getLoginItemSettings(startup()).openAtLogin;
   const next = updates?.state.status === 'ready' ? updates.state.next : null;
+  const asRoom = settings.look === 'room';
+  const choice = (label, checked, click) => ({ label, type: 'radio', checked, click });
   menu = Menu.buildFromTemplate([
     { label: `Restart to update to ${next}`, visible: next !== null, click: restartToUpdate },
     { type: 'separator', visible: next !== null },
     { label: 'Look closer', click: () => openDetails() },
-    { label: 'Show on desktop', type: 'checkbox', checked: settings.visible, click: (item) => setSetting('visible', item.checked) },
+    { label: 'Look', submenu: [choice('Building', !asRoom, () => setLook('building')), choice('Room', asRoom, () => setLook('room'))] },
+    { label: 'You in the room', visible: asRoom, submenu: [choice('Anyone', settings.person === null, () => setPerson(null)), ...PEOPLE_NAMES.map((name, i) => choice(name, settings.person === i, () => setPerson(i)))] },
+    { label: asRoom ? 'Show the room' : 'Show on desktop', type: 'checkbox', checked: settings.visible, click: (item) => setSetting('visible', item.checked) },
+    { type: 'separator', visible: !asRoom },
+    { label: 'Bigger', visible: !asRoom, enabled: settings.size < SIZES.max, click: () => setSize(settings.size + 0.5) },
+    { label: 'Smaller', visible: !asRoom, enabled: settings.size > SIZES.min, click: () => setSize(settings.size - 0.5) },
+    { label: 'Normal size', visible: !asRoom, enabled: settings.size !== SIZES.normal, click: () => setSize(SIZES.normal) },
     { type: 'separator' },
-    { label: 'Bigger', enabled: settings.size < SIZES.max, click: () => setSize(settings.size + 0.5) },
-    { label: 'Smaller', enabled: settings.size > SIZES.min, click: () => setSize(settings.size - 0.5) },
-    { label: 'Normal size', enabled: settings.size !== SIZES.normal, click: () => setSize(SIZES.normal) },
-    { type: 'separator' },
-    { label: 'Keep in front of other windows', type: 'checkbox', checked: settings.inFront, click: (item) => setSetting('inFront', item.checked) },
-    { label: 'Move back to the corner', click: () => { settings.spot = null; saveSettings(); place(); } },
+    { label: 'Keep in front of other windows', type: 'checkbox', checked: asRoom ? settings.roomInFront : settings.inFront, click: (item) => setSetting(asRoom ? 'roomInFront' : 'inFront', item.checked) },
+    { label: 'Move back to the corner', click: moveBack },
     { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows, visible: process.platform === 'win32',
       click: (item) => { app.setLoginItemSettings({ ...startup(), openAtLogin: item.checked }); buildMenu(); } },
     { type: 'separator' },
@@ -383,16 +504,28 @@ function openVisitMenu(id) {
 }
 
 const from = (event, window) => window !== null && event.sender === window.webContents;
+const fromLook = (event) => from(event, building) || from(event, room); // the building or the room
 
 ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgnoreMouseEvents(!on, { forward: true }); });
-ipcMain.on('open-details', (event, at) => { if (from(event, building)) openDetails(at === 'event' ? 'event' : 'inside'); });
-ipcMain.on('open-menu', (event) => { if (from(event, building)) tray?.popUpContextMenu(menu); });
-ipcMain.on('open-visit-menu', (event, id) => { if (from(event, building)) openVisitMenu(id); });
+ipcMain.on('open-details', (event, at) => { if (fromLook(event)) openDetails(['event', 'street'].includes(at) ? at : 'inside'); });
+ipcMain.on('open-menu', (event) => { if (fromLook(event)) tray?.popUpContextMenu(menu); });
+ipcMain.on('open-visit-menu', (event, id) => { if (fromLook(event)) openVisitMenu(id); });
+ipcMain.on('room-ready', (event) => { if (from(event, room)) sendRoom(); });
+ipcMain.on('room-shape', (event, shape) => {
+  if (!from(event, room) || !(shape > 0.3 && shape < 2)) return;
+  if (Math.abs(shape - roomShape) < 0.001) return;
+  const { x, y, width, height } = room.getBounds();
+  roomShape = shape;
+  fitRoom({ x, bottom: y + height, width });
+});
+ipcMain.on('close-room', (event) => { if (from(event, room)) setSetting('visible', false); });
+ipcMain.on('share-desk', (event, on) => { if (from(event, room) || from(event, details)) shareDesk(on === true); });
+ipcMain.on('set-look', (event, look) => { if (from(event, details)) setLook(look); });
 ipcMain.on('news-read', (event) => { if (from(event, building) && news.length) { news.shift(); refresh(); } });
 ipcMain.handle('visit', (event, id, what) => (from(event, details) ? visit(id, what) : 'failed'));
-ipcMain.on('update-now', (event) => { if (from(event, building) || from(event, details)) restartToUpdate(); });
-ipcMain.on('update-later', (event) => { if (from(event, building)) { askAfter = Date.now() + ASK_AGAIN_MS; refresh(); } });
-ipcMain.on('look-for-updates', (event) => { if (from(event, building) || from(event, details)) updates.look(); });
+ipcMain.on('update-now', (event) => { if (fromLook(event) || from(event, details)) restartToUpdate(); });
+ipcMain.on('update-later', (event) => { if (fromLook(event)) { askAfter = Date.now() + ASK_AGAIN_MS; refresh(); } });
+ipcMain.on('look-for-updates', (event) => { if (fromLook(event) || from(event, details)) updates.look(); });
 ipcMain.on('automatic-updates', (event, on) => {
   if (!from(event, details)) return;
   setSetting('updates', on === true);
@@ -516,6 +649,8 @@ ipcMain.on('drag', (event, phase) => {
   }
 });
 
+protocol.registerSchemesAsPrivileged([{ scheme: PAGES, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { setSetting('visible', true); openDetails(); });
@@ -524,9 +659,10 @@ else {
     // The app's windows may not use the internet or ask for permissions.
     // Only two files talk to the outside: lib/street.js, while you are on a street, and
     // desktop/updates.js, which looks for new versions unless you turn that off.
-    session.defaultSession.webRequest.onBeforeRequest((request, done) => done({ cancel: !/^(file|devtools|data|blob):/.test(request.url) }));
+    session.defaultSession.webRequest.onBeforeRequest((request, done) => done({ cancel: !/^(file|devtools|data|blob|neighbrick):/.test(request.url) }));
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
 
+    servePages();
     loadSettings();
     life = openLife(join(app.getPath('userData'), 'life.json'));
     trips = openTrips(join(app.getPath('userData'), 'trips.json'));
@@ -553,6 +689,6 @@ else {
       event.preventDefault();
       sayGoodbye().finally(() => app.quit());
     });
-    for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, place);
+    for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, () => { refresh(); tellStreet(); });
   });
 }

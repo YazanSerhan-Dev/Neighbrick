@@ -1,4 +1,4 @@
-// The only things the app's two windows are allowed to ask for.
+// The only things the app's windows are allowed to ask for.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('pc', {
@@ -40,4 +40,10 @@ contextBridge.exposeInMainWorld('pc', {
   openPlace: (index) => ipcRenderer.send('open-place', index),
   openSettings: (which) => ipcRenderer.send('open-settings', which),
   openMenu: () => ipcRenderer.send('open-menu'),
+  onRoom: (listener) => { ipcRenderer.on('room', (_event, data) => listener(data)); ipcRenderer.send('room-ready'); },
+  roomShape: (high) => ipcRenderer.send('room-shape', high),
+  closeRoom: () => ipcRenderer.send('close-room'),
+  onLook: (listener) => { ipcRenderer.on('look', (_event, look) => listener(look)); },
+  setLook: (look) => ipcRenderer.send('set-look', look),
+  shareDesk: (on) => ipcRenderer.send('share-desk', on),
 });

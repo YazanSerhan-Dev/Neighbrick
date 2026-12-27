@@ -1,2 +1,6 @@
 # Git hooks break with Windows line endings
 .githooks/* text eol=lf
+
+# Films and pictures stay exactly as they are
+*.bin binary
+*.webp binary

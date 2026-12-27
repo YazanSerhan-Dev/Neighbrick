@@ -6,7 +6,7 @@ import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { exampleRooms, onlyOpen, ROOM_AT, ROOMS, roomsGrown } from '../lib/rooms.js';
 import { ALL_FINDS, allFound, exampleFinds, foundAt, NO_FINDS, PACKING_MS, PLACE_IDS, PLACES, stageOf } from '../lib/trips.js';
-import { bothNames, COLOR_NAMES, describe, describeEvent, diaryOf, EVENT_ADVICE, EVENT_NAMES, FIND_WORDS, PART_NAMES, PLACE_NAMES, placeTitle, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
+import { bothNames, COLOR_NAMES, describe, describeDesk, describeDoing, describeEvent, diaryOf, EVENT_ADVICE, EVENT_NAMES, FIND_WORDS, PART_NAMES, PLACE_NAMES, placeTitle, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -142,7 +142,7 @@ function show() {
   const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open), finds: data.life.open.includes('museum') ? finds : NO_FINDS };
   const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen)].join(', ')}”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen), ...(seen.desk ? [describeDesk({ own: true, desk: seen.desk }).replace('Your real desk: ', '')] : []), ...(seen.doing && seen.mood !== 'asleep' ? [describeDoing(seen)] : [])].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
   scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, finds, trips: live?.trips, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');
@@ -377,6 +377,7 @@ function goInside(id) {
 }
 window.pc.onLookAt((at) => {
   if (at === 'event') openTab('pc');
+  else if (at === 'street') openTab('street');
   else if (at === 'inside') goInside(null);
   else if (street.neighbours.some((n) => n.id === at)) goInside(at);
 });
@@ -465,6 +466,7 @@ window.pc.onStreet((next) => {
     fill('invite-out', street.invite);
     fill('name', street.name);
     $('hide-away').checked = street.hideAway;
+    $('share-desk').checked = street.shareDesk;
   }
   showLists(street);
   if (inside && !street.neighbours.some((n) => n.id === inside)) goInside(null); // they moved out
@@ -486,6 +488,10 @@ $('copy').addEventListener('click', () => {
 });
 $('name').addEventListener('change', () => window.pc.changeStreet({ name: $('name').value }));
 $('hide-away').addEventListener('change', () => window.pc.changeStreet({ hideAway: $('hide-away').checked }));
+
+$('share-desk').addEventListener('change', () => window.pc.shareDesk($('share-desk').checked));
+window.pc.onLook((look) => { document.querySelector(`input[name=look][value=${look}]`).checked = true; });
+$('looks').addEventListener('change', () => window.pc.setLook(document.querySelector('input[name=look]:checked').value));
 
 // Leaving can't be undone without the invite, so it takes two clicks
 let leaving = null;

@@ -8,6 +8,24 @@ export const describe = ({ name, mood, floors }) => ({
   what: `${DOING[mood]}, ${floors} floors`,
 });
 
+const ROOM_DOING = {
+  library: 'browsing', radio: 'chatting', arcade: 'playing a game', band: 'listening to music', office: 'writing', lab: 'coding', cinema: 'watching something', art: 'drawing',
+};
+/** What it says next to a name in the room. Friends who don't share what they do have only a mood. */
+export function describeDoing({ mood, doing }) {
+  if (mood === 'off') return 'PC is off';
+  if (mood === 'asleep') return 'away';
+  const known = Object.hasOwn(ROOM_DOING, doing ?? '') ? ROOM_DOING[doing] : null;
+  return known ?? { busy: 'working hard', gaming: 'playing a game' }[mood] ?? 'at the PC';
+}
+export function describeDesk({ own, desk }) {
+  if (!desk) return 'They don’t share their screens yet';
+  const more = desk.screens.length - (desk.laptop ? 1 : 0), count = `${more} screen${more === 1 ? '' : 's'}`;
+  return `${own ? 'Your' : 'Their'} real desk: ${desk.laptop ? `a laptop${more ? ` and ${count}` : ''}` : count}`;
+}
+/** Who you can be in the room. The pictures are in public/room. */
+export const PEOPLE_NAMES = ['Yellow hoodie', 'Red cap', 'Red hair and glasses', 'Curls and headphones', 'Green beanie', 'Long blond hair', 'Short dark hair'];
+
 export const COLOR_NAMES = ['Red brick', 'Sandstone', 'Blue', 'Sage', 'Plum', 'Cream', 'Slate'];
 
 export const PART_NAMES = { arcade: 'Arcade', cafe: 'Late-night café', workshop: 'Workshop', garden: 'Garden' };

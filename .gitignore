@@ -44,3 +44,6 @@ venv/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# What the 3D studio makes on the way
+studio/work/

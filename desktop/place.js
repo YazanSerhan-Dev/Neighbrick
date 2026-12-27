@@ -31,3 +31,13 @@ export function boundsFor(spot, size, area) {
 export function sameScreen(a, b) {
   return Boolean(a && b) && ['x', 'y', 'width', 'height'].every((key) => Math.abs(a[key] - b[key]) <= 2);
 }
+
+export const ROOM = { min: 420, normal: 960 };
+
+/** Where the room's window goes. `shape` is how high it is for its width. Without a `spot` it starts in the corner. */
+export function roomBounds(spot, shape, area) {
+  const width = Math.round(clamp(spot?.width ?? ROOM.normal, ROOM.min, Math.max(ROOM.min, Math.min(area.width, area.height / shape)))), height = Math.round(width * shape);
+  // The foot stays where it is when the house gets higher
+  const x = spot ? spot.x : area.x + area.width - width - 24, y = (spot ? spot.bottom : area.y + area.height - 24) - height;
+  return { x: Math.round(clamp(x, area.x, Math.max(area.x, area.x + area.width - width))), y: Math.round(clamp(y, area.y, Math.max(area.y, area.y + area.height - height))), width, height };
+}

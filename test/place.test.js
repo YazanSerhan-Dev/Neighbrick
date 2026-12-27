@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boundsFor, cleanSize, defaultSpot, sameScreen, windowSize } from '../desktop/place.js';
+import { boundsFor, cleanSize, defaultSpot, ROOM, roomBounds, sameScreen, windowSize } from '../desktop/place.js';
 import { sizeFor } from '../public/building.js';
 
 const main = { x: 0, y: 0, width: 2560, height: 1392 };
@@ -68,4 +68,17 @@ test('at the edge of a screen the whole street still fits', () => {
   const size = windowSize(sizeFor(9, [{ floors: 5 }, { floors: 5 }]), 2);
   const b = boundsFor(defaultSpot(main, size), size, main);
   assert.ok(b.x >= 0 && b.x + b.width <= 2560);
+});
+
+test('the room stays on the screen, whatever its shape and wherever it was', () => {
+  const small = { x: -1366, y: 200, width: 1366, height: 728 }, tall = { x: -1440, y: -557, width: 1440, height: 2512 };
+  for (const area of [main, small, tall]) for (const shape of [0.75, 0.82, 0.96]) for (const spot of [null, { x: -9000, bottom: 9000, width: 5000 }, { x: 0, bottom: 0, width: 10 }, { x: area.x + 50, bottom: area.y + 700, width: 600 }]) {
+    const b = roomBounds(spot, shape, area);
+    assert.ok(b.x >= area.x && b.y >= area.y && b.x + b.width <= area.x + area.width && b.y + b.height <= area.y + area.height + 1, JSON.stringify([area, shape, spot, b]));
+    assert.ok(b.width >= ROOM.min && Math.abs(b.height - b.width * shape) <= 1);
+  }
+  // More people make the house higher. Its foot stays where it was
+  const spot = { x: 300, bottom: 1300, width: 900 }, low = roomBounds(spot, 0.8, main), high = roomBounds(spot, 0.95, main);
+  assert.equal(low.y + low.height, high.y + high.height);
+  assert.equal(low.x, high.x);
 });

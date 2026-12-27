@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'">
+<title>Neighbrick</title>
+<link rel="stylesheet" href="room.css">
+</head>
+<body>
+<main id="house" aria-label="The room">
+  <canvas id="places" aria-hidden="true"></canvas>
+  <canvas id="people" aria-hidden="true"></canvas>
+  <ul id="corners"></ul>
+  <div id="heads" aria-hidden="true"></div>
+  <div id="signs">
+    <p id="news" role="status" hidden></p>
+    <div id="update" class="sign" role="status" hidden><span>Update ready</span> <button type="button" id="restart">Restart</button> <button type="button" class="plain" id="later">Later</button></div>
+    <div id="share" class="sign" role="status" hidden><span>Friends can’t see your screens yet, or what you’re doing.</span> <button type="button" id="share-yes">Show them</button> <button type="button" class="plain" id="share-no">Not now</button></div>
+  </div>
+</main>
+<div id="tools">
+  <button type="button" id="menu" aria-label="Menu" title="Menu">⋯</button>
+  <button type="button" id="close" aria-label="Close" title="Close">✕</button>
+</div>
+<p id="problem" role="alert" hidden></p>
+<script type="module" src="room.js"></script>
+</body>
+</html>
