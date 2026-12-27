@@ -35,12 +35,6 @@ export default function textures(names) {
   make.sign = (c) => { // on top of the arcade machine. The picture is four times as wide as it is high
     c.fillStyle = grad(c, 0, S, [[0, '#3a2166'], [1, '#7a2c78']]); c.fillRect(0, 0, S, S); c.strokeStyle = '#ffb74a'; c.lineWidth = 14; c.save(); c.scale(1, 4); c.strokeRect(14, 7, S - 28, S / 4 - 14); c.textAlign = 'center'; c.font = '900 128px "Segoe UI", Arial'; c.fillStyle = '#ff5f6d'; c.fillText('NEIGHBRICK', S / 2 + 6, 178, S - 90); c.fillStyle = '#ffe9b8'; c.fillText('NEIGHBRICK', S / 2, 172, S - 90); c.restore();
   };
-  make.runner = (c) => { // for the hallway. The left side fits to the right side
-    c.fillStyle = '#8f4438'; c.fillRect(0, 0, S, S); for (const [y, h, k] of [[0, 60, '#e2d2b4'], [60, 22, '#8f4438'], [82, 54, '#3f6b6c'], [136, 14, '#e2d2b4']]) { c.fillStyle = k; c.fillRect(0, y, S, h); c.fillRect(0, S - y - h, S, h); }
-    for (let i = 0; i < 4; i++) { const x = (i + 0.5) * S / 4; for (const [r, k] of [[250, '#e2d2b4'], [215, '#d9a95a'], [150, '#8f4438'], [105, '#3f6b6c'], [50, '#e2d2b4']]) { c.fillStyle = k; c.beginPath(); c.moveTo(x, S / 2 - r * 1.35); c.lineTo(x + r * 0.5, S / 2); c.lineTo(x, S / 2 + r * 1.35); c.lineTo(x - r * 0.5, S / 2); c.fill(); } }
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const x = i * S / 4, y = S / 2 + s * 270; for (const [r, k] of [[58, '#d9a95a'], [30, '#3f6b6c']]) { c.fillStyle = k; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.fill(); } }
-    for (let y = 0; y < S; y += 4) { c.fillStyle = `rgba(${R() > 0.5 ? '255,240,215' : '40,15,10'},.07)`; c.fillRect(0, y, S, 2); }
-  };
   make.city = (c) => { // evening, a little out of focus
     c.scale(1, 1.74); const h = S / 1.74, w = S, G = h * 0.9; c.fillStyle = grad(c, 0, h, [[0, '#1a2547'], [0.25, '#37426f'], [0.45, '#6d5a85'], [0.62, '#b77a84'], [0.78, '#e3a27c'], [0.9, '#f0c199']]); c.fillRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) { const x = R() * w, y = 130 + R() * 210, g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(250,190,170,.22)'); g.addColorStop(1, 'rgba(250,190,170,0)'); c.save(); c.translate(x, y); c.scale(130 + R() * 120, 7 + R() * 12); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); }

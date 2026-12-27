@@ -1,10 +1,10 @@
-// Makes public/game/world.bin, the house that you can walk in: node studio/world.mjs
+// Makes public/game/world.bin, the rooms that you can walk in and what you can ride: node studio/world.mjs
 // First it builds the places, then a hidden window works out the light on the graphics card, then all of it is
 // packed as small as possible. With "quick" there is less light to count, "pack" only does the last step.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
-import { LightGeo } from './lightgeo.mjs'; import { weld, simplify } from './mesh.mjs'; import { sortBoxes } from './bvh.mjs'; import { plainMats, packMats, TEX } from './mats.mjs'; import { house, den, PROPS } from './places.mjs'; import { HOME } from '../lib/house.js';
+import { LightGeo } from './lightgeo.mjs'; import { weld, simplify } from './mesh.mjs'; import { sortBoxes } from './bvh.mjs'; import { plainMats, packMats, TEX } from './mats.mjs'; import { house, den, PROPS } from './places.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), work = path.join(here, 'work/world'), out = path.join(here, '../public/game'); fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(out, { recursive: true });
-const PLACES = { house, den }, MATS = plainMats(), PICTURES = ['poster', 'poster2', 'painting', 'photo', 'record', 'rug', 'city', 'runner', 'sign'], GLOW = { shade: 1, tv: 2, city: 3, sign: 3 }, WALL = '#cfcac0', bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+const PLACES = { house, den }, MATS = plainMats(), PICTURES = ['poster', 'poster2', 'painting', 'photo', 'record', 'rug', 'city', 'sign'], GLOW = { shade: 1, tv: 2, city: 3, sign: 3 }, WALL = '#cfcac0', bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const lum = (r, g, b) => r * 0.2126 + g * 0.7152 + b * 0.0722, SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], quick = process.argv.includes('quick'), build = !process.argv.includes('pack');
 const probesOf = ({ probes: { from, step, count } }) => { const list = []; for (let z = 0; z < count[2]; z++) for (let y = 0; y < count[1]; y++) for (let x = 0; x < count[0]; x++) list.push([from[0] + x * step[0], from[1] + y * step[1], from[2] + z * step[2]]); return list; };
 
@@ -57,8 +57,9 @@ for (const [name, place] of Object.entries(PLACES)) {
   const s = simplify({ ...m, I: Uint32Array.from(shown) }, { error: 0.0016, tint: 0.02, A, k: 5, give: 0.013, stay: (q) => MATS[q].tex !== null || MATS[q].name === 'arcade' }), light2 = new Float32Array(s.M.length * 6); s.from.forEach((v, i) => light2.set(light.subarray(v * 6, v * 6 + 6), i * 6));
   const L = place.lights(); head.lamps[name] = L.map((l) => ({ p: l.p.map((v) => +v.toFixed(3)), r: +(l.r ?? Math.sqrt(l.area / Math.PI) * 0.6).toFixed(4), e: l.e.map((v) => +v.toFixed(3)), g: l.group, ...(l.kind === 1 ? { u: l.u.map((v) => +v.toFixed(4)), v: l.v.map((v) => +v.toFixed(4)) } : {}) }));
   const lampOf = (q, v) => { const mat = MATS[q.M[v]]; if (!mat.emi) return 0; if (GLOW[mat.name]) return GLOW[mat.name]; let best = 0, far = 0.35; for (const l of L) if (l.group) { const e = Math.hypot(q.P[v * 3] - l.p[0], q.P[v * 3 + 1] - l.p[1], q.P[v * 3 + 2] - l.p[2]); if (e < far) { far = e; best = l.group; } } return best; };
-  const kind = (q, t) => MATS[q.M[q.I[t]]].kind === 7, hall = (q, t) => (q.P[q.I[t] * 3 + 2] + q.P[q.I[t + 1] * 3 + 2] + q.P[q.I[t + 2] * 3 + 2]) / 3 > HOME.d + 0.02; console.log(name, m.I.length / 3, '->', s.I.length / 3, 'triangles,', left, 'corners without light');
-  if (name === 'house') { pack('living', s, (q, t) => !kind(q, t) && !hall(q, t), light2, lampOf); pack('hall', s, (q, t) => !kind(q, t) && hall(q, t), light2, lampOf); } else pack(name, s, (q, t) => !kind(q, t), light2, lampOf); pack(`${name}Glass`, s, kind, light2);
+  const kind = (q, t) => MATS[q.M[q.I[t]]].kind === 7, city = (q, t) => MATS[q.M[q.I[t]]].name === 'city'; console.log(name, m.I.length / 3, '->', s.I.length / 3, 'triangles,', left, 'corners without light');
+  // Outside of the living room is a real street, so there the picture of a city was only for the light
+  if (name === 'house') pack('living', s, (q, t) => !kind(q, t) && !city(q, t), light2, lampOf); else pack(name, s, (q, t) => !kind(q, t), light2, lampOf); pack(`${name}Glass`, s, kind, light2);
 }
 for (const [name, make] of Object.entries(PROPS)) { const g = new LightGeo(); make(g); pack(name, simplify(weld(g.done()), { error: 0.0012 }), () => true); }
 const json = Buffer.from(JSON.stringify(head)), start = Buffer.alloc(8 + json.length + (8 - (json.length % 8)) % 8, 32); start.writeUInt32LE(0x4b4c424e, 0); start.writeUInt32LE(start.length - 8, 4); json.copy(start, 8); fs.writeFileSync(path.join(out, 'world.bin'), Buffer.concat([start, ...parts])); fs.copyFileSync(path.join(work, 'pictures.webp'), path.join(out, 'pictures.webp')); console.log('world.bin', ((start.length + size) / 1048576).toFixed(2), 'MB');

@@ -31,7 +31,7 @@ const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: '
 let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], hiddenRare: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '', look: null, chosen: false, roomSpot: null, roomInFront: false, person: null, shareDesk: false, askedToShare: false, voice: false, fit: null, door: 0, best: [0, 0, 0], friendBest: {}, together: null, gameSize: null };
 let building = null;
 let room = null;        // the other look: a window with everyone's corner and the living room
-let game = null;        // the house you walk around in yourself. While it is open, the other looks are not
+let game = null;        // the street you walk around on yourself. While it is open, the other looks are not
 let chatShown = '';     // what the room or the game already knows of the chat
 let roomShape = 0.82;   // how high it is for its width, which depends on how many people live there
 let battery;            // not known until the sensors have said something
@@ -63,7 +63,7 @@ const RELAY = cleanRelay(process.env.STREET_RELAY);
 let street = null; // the live connection, or null when you live alone
 let hanging = false; // you are in the living room with the others. Only while the room is open, and never saved
 let atDesk = false; // you went back to your desk, so what you play or watch doesn't take you to the sofa, until that is over
-let gameReady = false; // the house is loaded, and friends' PCs can reach it
+let gameReady = false; // the street is loaded, and friends' PCs can reach it
 let micOn = false;   // your microphone, which only the room can turn on, and only while you are there
 const talked = { spoke: -Infinity, heard: -Infinity }; // when you and your friends last said something there
 let streetInfo = { secret: null, name: '', hideAway: false };
@@ -145,7 +145,7 @@ function onMyScreens(seen) {
 /** Your rare things, without the ones you took down. */
 const rareShown = () => withoutRare(live.rare.code, settings.hiddenRare);
 
-/** You are in the house with the others, and your PC talks to theirs. Alone nobody hears of it. */
+/** You are on the street with the others, and your PC talks to theirs. Alone nobody hears of it. */
 const together = () => game !== null && gameReady && settings.together === true && street !== null;
 
 /** What friends are told. Examples from the details window never get here. */
@@ -213,7 +213,7 @@ function enterStreet(secret, saved) {
   sendStreetToDetails();
 }
 
-/** A friend finished a rare thing, came back and the bell rings, or went to the house to play. */
+/** A friend finished a rare thing, came back and the bell rings, or went to play. */
 function lookAtFriends() {
   const there = neighbours().filter((n) => n.play && n.mood !== 'off'), came = there.filter((n) => !playing.has(n.id));
   playing = new Set(there.map((n) => n.id));
@@ -294,13 +294,13 @@ function sendRoom() {
   sendChat(room);
 }
 
-/** Everything the house of the game needs: the same as the room, what people wear, and the best scores. */
+/** Everything the game needs: the same as the room, how the buildings look, what people wear, and the best scores. */
 function sendGame() {
   if (!game || !live) return;
-  const { mood, color } = live.public, others = neighbours();
+  const { mood, color, floors, parts } = live.public, { cpu, memory } = live.private, others = neighbours();
   game.webContents.send('game', {
-    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: false, rare: live.rare.code, hang: together(), voice: together(), play: together(), fit: settings.fit, door: settings.door, best: settings.best },
-    neighbours: others.map(({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice, play, fit, door }) => ({ id, name, mood, color, person, doing, desk, shows, away, rare, hang, voice, play, fit, door })),
+    me: { id: street?.me ?? null, name: streetInfo.name, mood, color, floors, parts, cpu, memory, person: settings.person, doing: live.doing, desk: myDesk(), shows: live.shows, away: false, rare: live.rare.code, hang: together(), voice: together(), play: together(), fit: settings.fit, door: settings.door, best: settings.best },
+    neighbours: others.map(({ id, name, mood, color, floors, parts, person, doing, desk, shows, away, rare, hang, voice, play, old, fit, door }) => ({ id, name, mood, color, floors, parts, person, doing, desk, shows, away, rare, hang, voice, play, old, fit, door })),
     together: settings.together === true, askTogether: others.length > 0 && settings.together === null,
     bests: Object.fromEntries(others.map(({ id }) => [id, settings.friendBest[id]]).filter(([, best]) => best)),
   });
@@ -520,7 +520,7 @@ function closeRoom() {
   old.destroy();
 }
 
-/** The house, through your own eyes. The other looks wait until you come back. */
+/** Your street, through your own eyes. The other looks wait until you come back. */
 function openGame() {
   if (game) { if (game.isMinimized()) game.restore(); return game.focus(); }
   const { workArea } = screen.getDisplayMatching((canBeSeen(details) ? details : room ?? building)?.getBounds() ?? screen.getPrimaryDisplay().bounds), size = settings.gameSize ?? { width: 1280, height: 760 };

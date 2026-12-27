@@ -30,7 +30,7 @@ test('special clothes come off again unless you have earned them', () => {
   const random = dice(3); for (let i = 0; i < 200; i++) { const code = surprise(random); assert.equal(cleanOutfit(code), code); assert.equal(onlyEarned(code, ''), code); }
 });
 
-const here = { at: 123456.7, x: 1.23456, y: 0, z: 4.5, yaw: 3.14159, look: [0.1, -0.2], vx: 1, vz: -2, air: false, seat: -1, move: 2, moveT: 0.5, hold: -1 };
+const here = { at: 123456.7, x: 1.23456, y: 0, z: 4.5, yaw: 3.14159, look: [0.1, -0.2], vx: 1, vz: -2, air: false, seat: -1, move: 2, moveT: 0.5, hold: -1, ride: -1 };
 test('where somebody is survives the trip, and nonsense does not', () => {
   assert.deepEqual(readMove(packMove(here)), { ...here, at: 123457, x: 1.235, yaw: 3.14 });
   assert.ok(packMove({ ...here, x: -10.12345, z: -10.12345, yaw: -99.999, moveT: 99999.99 }).length < 120);
@@ -39,9 +39,9 @@ test('where somebody is survives the trip, and nonsense does not', () => {
 });
 
 test('only things that can happen in the house are read, with nothing extra in them', () => {
-  const fine = [{ k: 'slap', d: [0.6, 0.8], at: 9 }, { k: 'hi', fit: STARTERS[1], best: [1, 2, 3] }, { k: 'set', key: 'tv', v: 3, n: 4, by: A }, { k: 'set', key: 'pillow2', v: B, n: 1, by: B }, { k: 'set', key: 'pillow0', v: [1, 1, 1, 0, 0, 0], n: 1, by: B }, ...ACT_IDS.map((a) => ({ k: 'act', a })), { k: 'corn', p: [1, 1, 1], v: [1, 2, 3], s: 5 }, { k: 'knock', room: 6 }, { k: 'sound', s: 'bell' }, { k: 'best', g: 1, n: 10 }, { k: 'ping', t: 5 }, { k: 'pong', t: 5 }];
+  const fine = [{ k: 'slap', d: [0.6, 0.8], at: 9 }, { k: 'hi', fit: STARTERS[1], best: [1, 2, 3] }, { k: 'set', key: 'tv', v: 3, n: 4, by: A }, { k: 'set', key: 'pillow2', v: B, n: 1, by: B }, { k: 'set', key: 'pillow0', v: [1, 1, 1, 0, 0, 0], n: 1, by: B }, ...ACT_IDS.map((a) => ({ k: 'act', a })), { k: 'corn', p: [1, 1, 1], v: [1, 2, 3], s: 5 }, { k: 'knock', room: 6 }, { k: 'sound', s: 'horn' }, { k: 'set', key: 'front', v: 0, n: 2, by: A }, { k: 'set', key: 'ride0', v: A, n: 2, by: A }, { k: 'set', key: 'ride4', v: [-20, -13, 1.5], n: 2, by: A }, { k: 'sound', s: 'bell' }, { k: 'best', g: 1, n: 10 }, { k: 'ping', t: 5 }, { k: 'pong', t: 5 }];
   for (const m of fine) { assert.deepEqual(readAct(JSON.stringify({ ...m, extra: '<b>' })), m); assert.ok(JSON.stringify(m).length < LONGEST); }
-  for (const bad of [{ k: 'hi', fit: 'no' }, { k: 'set', key: 'tv', v: 4, n: 1, by: A }, { k: 'set', key: 'door7', v: 1, n: 1, by: A }, { k: 'set', key: '__proto__', v: 1, n: 1, by: A }, { k: 'set', key: 'pillow4', v: A, n: 1, by: A }, { k: 'set', key: 'pillow0', v: [999, 0, 0, 0, 0, 0], n: 1, by: A }, { k: 'set', key: 'lamp', v: 1, n: 0, by: A }, { k: 'set', key: 'lamp', v: 1, n: 1, by: 'me' }, { k: 'act', a: 'fly' }, { k: 'slap', d: [9, 9] }, { k: 'slap', d: 'x' }, { k: 'corn', p: [1, 1, 99], v: [1, 1, 1], s: 1 }, { k: 'knock', room: -1 }, { k: 'sound', s: '../x' }, { k: 'best', g: 3, n: 1 }, { k: 'best', g: 0, n: 1e12 }, { k: 'ping', t: 'x' }, { k: 'constructor' }, { k: 'toString' }, { k: ['act'], a: 'slap' }, [], null, 'hi', 7]) assert.equal(readAct(JSON.stringify(bad)), null, JSON.stringify(bad));
+  for (const bad of [{ k: 'hi', fit: 'no' }, { k: 'set', key: 'tv', v: 4, n: 1, by: A }, { k: 'set', key: 'door7', v: 1, n: 1, by: A }, { k: 'set', key: '__proto__', v: 1, n: 1, by: A }, { k: 'set', key: 'pillow4', v: A, n: 1, by: A }, { k: 'set', key: 'pillow0', v: [999, 0, 0, 0, 0, 0], n: 1, by: A }, { k: 'set', key: 'lamp', v: 1, n: 0, by: A }, { k: 'set', key: 'lamp', v: 1, n: 1, by: 'me' }, { k: 'act', a: 'fly' }, { k: 'slap', d: [9, 9] }, { k: 'slap', d: 'x' }, { k: 'corn', p: [1, 1, 99], v: [1, 1, 1], s: 1 }, { k: 'knock', room: -1 }, { k: 'set', key: 'ride5', v: A, n: 1, by: A }, { k: 'set', key: 'ride0', v: [1, 2], n: 1, by: A }, { k: 'set', key: 'ride0', v: [999, 0, 0], n: 1, by: A }, { k: 'set', key: 'front', v: 'x', n: 1, by: A }, { k: 'sound', s: '../x' }, { k: 'best', g: 3, n: 1 }, { k: 'best', g: 0, n: 1e12 }, { k: 'ping', t: 'x' }, { k: 'constructor' }, { k: 'toString' }, { k: ['act'], a: 'slap' }, [], null, 'hi', 7]) assert.equal(readAct(JSON.stringify(bad)), null, JSON.stringify(bad));
   assert.equal(readAct('not json'), null); assert.equal(readAct(undefined), null);
 });
 
@@ -83,7 +83,8 @@ test('the arcade games start, count and end, whatever keys you press', () => {
 
 test('no movement ever breaks a bone', () => {
   const base = { t: 1.3, look: [0.3, -0.2], fast: 0, way: [0, 1], phase: 0.3, air: false, fall: 0, seat: null, move: null, moveT: 0, act: null, actT: 0, hold: false, tall: 1 }, all = [base, { ...base, fast: 4.4 }, { ...base, fast: 2, way: [1, 0] }, { ...base, fast: 2, way: [0, -1] }, { ...base, air: true, fall: -3 }, { ...base, hold: true }];
-  for (const seat of ['sofa', 'lounge', 'bench', 'desk', 'bean', 'arcade', 'floor']) for (const tall of [0.8, 1, 1.15]) all.push({ ...base, seat, tall });
+  for (const seat of ['sofa', 'lounge', 'bench', 'desk', 'bean', 'arcade', 'floor', 'drive', 'ride', 'pedal', 'back', 'board']) for (const tall of [0.8, 1, 1.15]) all.push({ ...base, seat, tall });
+  for (const seat of ['drive', 'pedal', 'board']) for (const steer of [-1, 0.5, 1]) for (const turn of [0, 1.5, 3, 4.6]) for (const air of [false, true]) all.push({ ...base, seat, air, look: [1.4, 0.4], ride: { steer, turn, pushing: turn } });
   for (const move of MOVE_IDS) for (const moveT of [0, 0.2, 0.9, 7]) if (!MOVES[move].time || moveT < MOVES[move].time) all.push({ ...base, move, moveT }); for (const [act, { time }] of Object.entries(ACTS)) for (const k of [0, 0.3, 0.6, 0.99]) all.push({ ...base, act, actT: time * k });
   for (const q of all) for (const wide of [0.92, 1.05]) { const { bones, joints } = bonesOf(poseOf(q), wide, new Float32Array(14 * 12)), what = JSON.stringify(q); assert.ok([...bones].every(Number.isFinite), what); for (const a of joints.arms) assert.ok(Math.abs(Math.hypot(...a.el.map((v, i) => v - a.sh[i])) - 0.275) < 0.02, what); for (const l of joints.legs) assert.ok(Math.abs(Math.hypot(...l.kn.map((v, i) => v - l.hip[i])) - 0.43) < 0.02, what); assert.equal(typeof faceOf({ ...q, seed: 0.2 }), 'string'); }
 });
@@ -95,7 +96,7 @@ test('people wave, slap and throw with their right hand', () => {
 });
 
 // How a friend looks here when their messages take different times. Gives back every picture: when, where, and how late
-const moveAt = (at, more = {}) => ({ at, x: at / 1000 * 2, y: 0, z: 5, yaw: 0, look: [0, 0], vx: 2, vz: 0, air: false, seat: -1, move: -1, moveT: 0, hold: -1, ...more });
+const moveAt = (at, more = {}) => ({ at, x: at / 1000 * 2, y: 0, z: 5, yaw: 0, look: [0, 0], vx: 2, vz: 0, air: false, seat: -1, move: -1, moveT: 0, hold: -1, ride: -1, ...more });
 function watch(late, { until = 12_000, every = 33, more, f = createFollower() } = {}) {
   const mail = [], seen = []; for (let at = 5000, i = 0; at < 5000 + until; at += every, i++) { const t = late(at - 5000, i); if (t !== null) mail.push([at + t, moveAt(at, more?.(at - 5000))]); } mail.sort((a, b) => a[0] - b[0]);
   for (let now = 5000; now < 5000 + until; now += 1000 / 60) { while (mail.length && mail[0][0] <= now) f.hear(mail.shift()[1], now); const p = f.at(now); if (p) seen.push({ now, ...p }); } return seen;
@@ -122,6 +123,8 @@ test('messages in the wrong order, a new clock and the way through the menu', ()
   f.hear(moveAt(200_000), 200_030); f.hear(moveAt(10), 200_100); assert.equal(f.newest.at, 10, 'they started again'); f.forget(); assert.equal(f.newest, null); assert.equal(f.at(5), null);
   // Nobody flies through the house when they sit down far away
   const seen = watch(() => 30, { until: 3000, more: (at) => ({ x: at < 1500 ? 0 : 6, vx: 0 }) }); assert.ok(seen.every((q) => q.x < 0.01 || q.x > 5.99));
+  // In a car they are fast, and that is not a jump
+  const car = watch(() => 40, { until: 4000, more: (at) => ({ x: at / 1000 * 13, vx: 13, ride: 1 }), every: 200 }).slice(90); assert.ok(Math.max(...steps(car)) < 13 / 60 * 2.6, `${Math.max(...steps(car))}`);
   const [turn] = watch(() => 30, { until: 1500, more: (at) => ({ yaw: at < 700 ? 3.1 : -3.1 }) }).filter((q) => Math.abs(q.yaw) < 3); assert.equal(turn, undefined, 'the short way around');
 });
 

@@ -1,6 +1,6 @@
 # The studio
 
-This makes the films and pictures of the room in `public/room`, and the house and the people of
+This makes the films and pictures of the room in `public/room`, and the rooms and the people of
 the game in `public/game`. The app doesn't need it.
 
 ```
@@ -20,9 +20,11 @@ node studio/world.mjs
 ```
 
 The first one makes `people.bin`: all bodies, faces, hair and clothes, and which bones move them.
-The second one builds the house, works out how every lamp lights every corner of it, and packs it
-into `world.bin` and `pictures.webp`. The light of the ceiling, the standing lamps, the screens
+The second one builds the living room, a room, the cars and the bikes, works out how every lamp lights every
+corner of the rooms, and packs it all into `world.bin` and `pictures.webp`. The light of the ceiling, the standing lamps, the screens
 and the window is kept apart, so the game can turn each of them on and off.
+The street outside isn't made here. The game builds it when it starts, because every building looks like
+its owner's ([`public/game/houses.js`](../public/game/houses.js)).
 `node studio/world.mjs quick` is faster and blotchy, to look at a shape.
 
 There are no models or pictures from anywhere else. Every shape is described in numbers:
@@ -40,8 +42,9 @@ There are no models or pictures from anywhere else. Every shape is described in 
 | `rects.mjs` | Which part of the picture each movement needs |
 | `pack.mjs` | Packs it all into one small file per person |
 | `check.mjs` | Checks the movements: no jumps, no feet through the floor |
-| `places.mjs` | The house of the game: the living room with the wall behind the camera, the hallway, a room, and things you can take |
-| `world.mjs`, `bake.*`, `lightgeo.mjs` | Works out the light of the game and packs the house |
+| `places.mjs` | The house of the game: the living room with the wall behind the camera, a room, and things you can take |
+| `rides.mjs` | The cars, the bikes and the skateboard |
+| `world.mjs`, `bake.*`, `lightgeo.mjs` | Works out the light of the game and packs it |
 | `people.mjs`, `wardrobe.mjs` | The people of the game and everything they can wear |
 | `mesh.mjs` | Joins corners and leaves out triangles that nobody would miss |
 

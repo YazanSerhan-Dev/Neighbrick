@@ -1,5 +1,5 @@
 // What everything is made of. `kind`: 1 floor boards, 2 wood, 3 cloth, 4 plaster, 5 skin, 6 hair, 7 glass, 8 leaf, 9 knitted
-export const TEX = ['tv', 'code', 'code2', 'poster', 'poster2', 'painting', 'laptop', 'rug', 'city', 'photo', 'record', 'runner', 'sign'];
+export const TEX = ['tv', 'code', 'code2', 'poster', 'poster2', 'painting', 'laptop', 'rug', 'city', 'photo', 'record', 'sign'];
 const T = (n) => TEX.indexOf(n);
 const ALL = {
   fan: { c: '#ffffff', emi: [0.9, 2.2, 4.2] },
@@ -20,7 +20,7 @@ const ALL = {
   rug: { c: '#ffffff', tex: T('rug'), rough: 1, kind: 9, sheen: 0.3 },
   starlight: { c: '#ffffff', emi: [7, 8.5, 13] }, ember: { c: '#ffffff', emi: [9, 3.2, 0.6] }, marquee: { c: '#ffffff', emi: [5, 1.6, 2.6] },
   // Only in the game
-  sign: { tex: T('sign'), emi: [2.1, 2.1, 2.1] }, mirror: { c: '#cfd9de', rough: 0.06, metal: 1 }, arcade: { c: '#10131c', emi: [1.7, 1.7, 1.7] }, passage: { c: '#dccdb0', rough: 0.95, kind: 4 }, runner: { c: '#ffffff', tex: T('runner'), rough: 1, kind: 9, sheen: 0.3 },
+  sign: { tex: T('sign'), emi: [2.1, 2.1, 2.1] }, mirror: { c: '#cfd9de', rough: 0.06, metal: 1 }, arcade: { c: '#10131c', emi: [1.7, 1.7, 1.7] },
 };
 const NAMES = Object.keys(ALL);
 export const MAT = (name) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error('no material ' + name); return i; };

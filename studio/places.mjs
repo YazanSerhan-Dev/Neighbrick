@@ -1,10 +1,10 @@
-// The house for the game: the same furniture as in the films, but with all its walls, a hallway and a room
-// for everyone. `seen` is what the game shows. `closed` only keeps the light in while it is worked out.
-import { add, mul, mm, rx, ry, xf, on, then, ell, blend, noise, rnd, I3 } from './geo.mjs';
-import * as home from './home.mjs'; import * as corner from './corner.mjs'; import { rare } from './rare.mjs';
-import { ARCADE, ARCH, BEANBAG, BENCH, CLOSET, DOOR, HALL, HOME, ROOM, ROOMS_AT, WALL, WARDROBE } from '../lib/house.js';
+// The living room and the rooms for the game: the same furniture as in the films, but with all its walls.
+// The street outside is made by the game itself, in public/game/street.js. `seen` is what the game shows. `closed` only keeps the light in while it is worked out.
+import { add, mul, mm, rx, ry, rz, xf, on, then, ell, blend, noise, rnd, I3 } from './geo.mjs';
+import * as home from './home.mjs'; import * as corner from './corner.mjs'; import { rare } from './rare.mjs'; import { RIDES } from './rides.mjs';
+import { ARCADE, BEANBAG, BENCH, BOOKS, CLOSET, DOOR, HOME, ROOM, WALL, WARDROBE } from '../lib/house.js';
 const at = (x, y, z, yaw = 0) => xf([x, y, z], ry(yaw)), spot = ({ x, z, yaw = 0 }, y = 0) => at(x, y, z, yaw), big = (X, k) => ({ t: X.t, R: X.R.map((axis) => mul(axis, k)) });
-const { frame, book, WIN } = home, W2 = HOME.w / 2, H2 = HALL.w / 2, F = HOME.d;
+const { frame, book, WIN } = home, W2 = HOME.w / 2, F = HOME.d;
 
 const skirt = (g, x0, x1, z, side, high = 0.07) => { if (x1 - x0 > 0.05) g.box(at((x0 + x1) / 2, high, z + side * 0.012), [(x1 - x0) / 2, high, 0.012], 'trim', { r: 0.005 }); };
 /** The frame around a way through a wall. */
@@ -21,41 +21,36 @@ function wardrobe(g, X, w, h, deep) {
 }
 
 export const house = {
-  BIG: 7,
+  BIG: 4,
   seen(g) {
     // Floors and ceilings
-    g.space = 0.075; g.box(at(0, -0.05, F / 2), [W2 + 0.05, 0.05, F / 2 + 0.05], 'floor', { r: 0.0005 }); g.box(at(0, -0.05, (F + HALL.to) / 2 + 0.1), [H2 + 0.05, 0.05, (HALL.to - F) / 2 + 0.05], 'floor', { r: 0.0005 }); g.space = 0.15;
-    g.box(at(0, HOME.h + 0.05, F / 2), [W2 + 0.05, 0.05, F / 2 + 0.05], 'ceiling', { r: 0.0005 }); g.box(at(0, HALL.h + 0.05, (HALL.from + HALL.to) / 2), [H2 + 0.05, 0.05, (HALL.to - HALL.from) / 2], 'ceiling', { r: 0.0005 }); g.space = 0.11;
+    g.space = 0.075; g.box(at(0, -0.05, F / 2), [W2 + 0.05, 0.05, F / 2 + 0.05], 'floor', { r: 0.0005 }); g.space = 0.15;
+    g.box(at(0, HOME.h + 0.05, F / 2), [W2 + 0.05, 0.05, F / 2 + 0.05], 'ceiling', { r: 0.0005 }); g.space = 0.11;
     // The living room's walls
-    const { x, w, y0, y1 } = WIN, l = x - w / 2, r = x + w / 2, { x0, x1, h: dh } = home.DOOR, a0 = ARCH.x - ARCH.w / 2, a1 = ARCH.x + ARCH.w / 2;
+    const { x, w, y0, y1 } = WIN, l = x - w / 2, r = x + w / 2, { x0, x1, h: dh } = home.DOOR;
     g.wall(0, 1, [-W2, W2, 0, HOME.h], [[x0, x1, 0, dh], [l, r, y0 - 0.002, y1]], 0.18, 'wall');
     for (const s of [-1, 1]) g.box(at(s * (W2 + 0.05), HOME.h / 2, F / 2), [0.05, HOME.h / 2, F / 2 + 0.05], 'wall', { r: 0.0005 });
-    g.wall(F, -1, [-W2, W2, 0, HOME.h], [[a0, a1, 0, ARCH.h]], WALL / 2, 'wall');
+    g.wall(F, -1, [-W2, W2, 0, HOME.h], [], WALL / 2, 'wall');
     // Skirting, wooden panels, a rail and a cornice, all the way round
-    const parts = [[-W2, x0 - 0.075, 0, 1], [x1 + 0.075, W2, 0, 1], [-W2, a0 - 0.07, F, -1], [a1 + 0.07, W2, F, -1]];
+    const parts = [[-W2, x0 - 0.075, 0, 1], [x1 + 0.075, W2, 0, 1], [-W2, W2, F, -1]];
     for (const [a, b, z, side] of parts) { const m = (a + b) / 2, q = (b - a) / 2; g.box(at(m, 0.07, z + side * 0.012), [q, 0.07, 0.012], 'trim', { r: 0.005 }); g.box(at(m, 0.82, z + side * 0.014), [q, 0.022, 0.016], 'trim', { r: 0.005 }); g.box(at(m, 0.48, z + side * 0.003), [q, 0.34, 0.003], 'trim', { r: 0.001 });
       const n = Math.max(1, Math.round(q * 2 / 0.76)), step = q * 2 / n; for (let i = 0; i < n; i++) for (const [dx, y, c, d] of [[0, 0.75, step / 2 - 0.07, 0.011], [0, 0.21, step / 2 - 0.07, 0.011], [-step / 2 + 0.08, 0.48, 0.011, 0.28], [step / 2 - 0.08, 0.48, 0.011, 0.28]]) g.box(at(a + step * (i + 0.5) + dx, y, z + side * 0.012), [Math.max(0.01, c), d, 0.009], 'trim', { r: 0.005 }); }
     for (const s of [-1, 1]) { const X = at(s * W2, 0, F / 2, -s * Math.PI / 2), q = F / 2; for (const [y, z, h, d] of [[0.07, 0.012, 0.07, 0.012], [0.82, 0.014, 0.022, 0.016], [0.48, 0.003, 0.34, 0.003]]) g.box(then(X, xf([0, y, z])), [q, h, d], 'trim', { r: 0.004 });
       for (let i = 0; i < 8; i++) { const m = -q + (i + 0.5) * q / 4; for (const [dx, y, c, d] of [[0, 0.75, 0.315, 0.011], [0, 0.21, 0.315, 0.011], [-0.31, 0.48, 0.011, 0.28], [0.31, 0.48, 0.011, 0.28]]) g.box(then(X, xf([m + dx, y, 0.012])), [c, d, 0.009], 'trim', { r: 0.005 }); } g.box(then(X, xf([0, HOME.h - 0.05, 0.03])), [q, 0.05, 0.03], 'trim', { r: 0.012 }); }
     for (const [z, s] of [[0, 1], [F, -1]]) g.box(at(0, HOME.h - 0.05, z + s * 0.03), [W2, 0.05, 0.03], 'trim', { r: 0.012 });
-    // The front door is shut, and the way to the hallway is open
-    casing(g, (x0 + x1) / 2, -0.06, x1 - x0, dh, 0.09); leaf(g, at(x0, 0, -0.07), x1 - x0, dh, '#4d6a55'); casing(g, ARCH.x, F + 0.1, ARCH.w, ARCH.h, 0.13);
+    casing(g, (x0 + x1) / 2, -0.06, x1 - x0, dh, 0.09); // for the front door, which the game hangs in
     const coarse = g.error; for (const n of ['window', 'lights', 'tv', 'easel', 'sideboard', 'plants', 'things']) { g.error = n === 'window' ? 0.0026 : coarse; home.PARTS[n](g); } g.error = 0.0034; home.PARTS.sofa(g); home.PARTS.armchair(g); g.error = coarse;
     shelf(g);
     // The front of the room, which the films never show
-    arcade(g, spot(ARCADE)); wardrobe(g, spot(WARDROBE), 0.64, 2.05, 0.28); bench(g, spot(BENCH)); frame(g, at(-2.55, 1.62, F, Math.PI), 0.9, 0.62, 'painting', 'oak'); frame(g, at(1.05, 1.6, F, Math.PI), 0.42, 0.56, 'poster', 'walnut'); frame(g, at(W2, 1.6, 4.5, -Math.PI / 2), 0.7, 0.48, 'photo', 'oak');
-    hallway(g);
+    books(g, spot(BOOKS)); frame(g, at(-0.62, 1.86, F, Math.PI), 0.72, 0.5, 'photo', 'walnut'); arcade(g, spot(ARCADE)); wardrobe(g, spot(WARDROBE), 0.64, 2.05, 0.28); bench(g, spot(BENCH)); frame(g, at(-2.55, 1.62, F, Math.PI), 0.9, 0.62, 'painting', 'oak'); frame(g, at(1.05, 1.6, F, Math.PI), 0.42, 0.56, 'poster', 'walnut'); frame(g, at(W2, 1.6, 4.5, -Math.PI / 2), 0.7, 0.48, 'poster2', 'oak');
   },
-  closed(g) {
-    for (const z of [HALL.from - 0.02, HALL.to + 0.02]) g.box(at(0, 1.4, z + (z > HALL.to ? 0.12 : -0.12)), [H2 + 0.2, 1.5, 0.004], 'passage', { r: 0.0005 }); // behind the doors
-  },
+  closed(g) { const { x0, x1, h } = home.DOOR; g.box(at((x0 + x1) / 2, h / 2, -0.12), [(x1 - x0) / 2, h / 2, 0.02], 'paint', { color: '#4d6a55', r: 0.0005 }); },
   lights() {
-    const L = home.lights(), tint = [23, 17, 11.5], lamp = (x) => ({ kind: 0, p: [x, HALL.h - 0.22, 7.3], r: 0.1, e: tint, area: Math.PI * 0.04, group: 0 });
-    // globe, lamp, tv, window, then the bulbs. The lamp in the old hallway behind the front door is gone
-    return [{ ...L[0], group: 0 }, { ...L[1], group: 1 }, { ...L[2], group: 2 }, { ...L[4], group: 3 }, lamp(-4.6), lamp(0), lamp(4.6), ...L.slice(5).map((l) => ({ ...l, group: 0 }))];
+    const L = home.lights(); // globe, lamp, tv, window, then the bulbs. The lamp behind the front door is only for the films
+    return [{ ...L[0], group: 0 }, { ...L[1], group: 1 }, { ...L[2], group: 2 }, { ...L[4], group: 3 }, ...L.slice(5).map((l) => ({ ...l, group: 0 }))];
   },
   /** Where people can be, so that the game knows how light falls on them. */
-  probes: { from: [-7.4, 0.35, 0.3], step: [0.529, 0.75, 0.52], count: [29, 4, 16] },
+  probes: { from: [-3.45, 0.35, 0.3], step: [0.53, 0.75, 0.51], count: [14, 4, 12] },
 };
 
 /** A door that hangs on the side of X and is `w` wide. */
@@ -75,17 +70,14 @@ function bench(g, X) {
   g.box(then(X, xf([0, 0.41, 0])), [0.7, 0.022, 0.2], 'oak', { r: 0.008 }); for (const s of [-1, 1]) for (const z of [-0.14, 0.14]) g.tube([[s * 0.6, 0.4, z], [s * 0.64, 0, z * 1.2]], 0.015, 'black', { X }); g.box(then(X, xf([0, 0.445, 0])), [0.66, 0.022, 0.185], 'knit', { color: '#8a5a6a', r: 0.02 });
   for (const [x, c] of [[-0.42, '#b8453a'], [0.3, '#4b5a78']]) for (const s of [-1, 1]) g.box(then(X, xf([x + s * 0.055, 0.045, 0.02])), [0.04, 0.045, 0.11], 'rubber', { color: c, r: 0.03 });
 }
-/** Between all the rooms. */
-function hallway(g) {
-  const { from, to, h } = HALL, front = (list, z, side) => { let x = -H2; const doors = list.sort((a, b) => a[0] - b[0]); g.wall(z + side * 0.05, side, [-H2, H2, 0, h], doors.map(([m, w, dh]) => [m - w / 2, m + w / 2, 0, dh]), WALL / 2, 'passage'); for (const [m, w, dh, top] of doors) { skirt(g, x, m - w / 2 - 0.066, z + side * 0.05, side); if (top) casing(g, m, z + side * 0.01, w, dh, 0.06); x = m + w / 2; } skirt(g, x + 0.066, H2, z + side * 0.05, side); };
-  const door = (r) => [r.turned ? r.x - DOOR.x : r.x + DOOR.x, DOOR.w, DOOR.h, true];
-  front(ROOMS_AT.filter((r) => r.turned).map(door), to + 0.05, -1); front([[ARCH.x, ARCH.w, ARCH.h, false], ...ROOMS_AT.filter((r) => !r.turned).map(door)], from - 0.05, 1);
-  for (const s of [-1, 1]) { g.box(at(s * (H2 + 0.05), h / 2, (from + to) / 2), [0.05, h / 2, (to - from) / 2 + 0.05], 'passage', { r: 0.0005 }); g.box(at(s * (H2 - 0.012), 0.07, (from + to) / 2), [0.012, 0.07, (to - from) / 2], 'trim', { r: 0.005 }); frame(g, at(s * H2, 1.5, 7.3, -s * Math.PI / 2), 0.62, 0.62, s < 0 ? 'poster2' : 'record', 'walnut');
-    const X = at(s * 7.1, 0, 7.3); g.lathe(X, [[0.0001, 0], [0.11, 0], [0.15, 0.26], [0.142, 0.265], [0.13, 0.22], [0.0001, 0.22]], 'ceramic', { color: s < 0 ? '#3f7f84' : '#e6dcc8', segs: 40 }); for (let i = 0; i < 22; i++) { const a = i * 2.4, tall = 0.4 + 0.4 * rnd(i, 51), lean = 0.08 + 0.14 * rnd(i, 52); g.sheet((u, v) => { const w = 0.03 * (1 - v ** 3) * (0.7 + v * 0.5), b = a + 1.57; return on(X, [Math.cos(a) * (0.05 + lean * v * v) + Math.cos(b) * (u - 0.5) * 2 * w, 0.21 + tall * v, Math.sin(a) * (0.05 + lean * v * v) + Math.sin(b) * (u - 0.5) * 2 * w]); }, 3, 7, 'leaf', { colorAt: (u, v) => ((v * 9 + (i % 3)) % 1 < 0.4 ? '#3a6238' : '#5a8a45') }); } }
-  for (const x of [-4.6, 0, 4.6]) { g.ball(at(x, h - 0.22, 7.3), 0.1, 'globe', { rings: 14, segs: 24 }); g.tube([[x, h - 0.13, 7.3], [x, h, 7.3]], 0.004, 'black', { tiny: false }); }
-  // A long rug, and pictures between the doors
-  for (let i = 0; i < 7; i++) g.sheet((u, v) => [(i - 3.5 + u) * 1.8, 0.012, 7.3 + (0.5 - v) * 1.0], 12, 8, 'runner', { uv: true });
-  for (const [x, z, yaw, w, t, tex, mat] of [[-1.98, to, Math.PI, 0.42, 0.56, 'poster', 'oak'], [1.02, to, Math.PI, 0.5, 0.36, 'photo', 'walnut'], [-2.55, from, 0, 0.6, 0.42, 'painting', 'walnut'], [1.9, from, 0, 0.42, 0.56, 'poster2', 'oak'], [4.05, to, Math.PI, 0.44, 0.58, 'poster2', 'walnut'], [-4.98, to, Math.PI, 0.5, 0.5, 'record', 'oak']]) frame(g, at(x, 1.52, z, yaw), w, t, tex, mat);
+/** At the wall across from the big window: books, a plant and a box with things that nobody has sorted yet. */
+function books(g, X) {
+  const put = (x, y, z, a, b, c, mat, o) => g.box(then(X, xf([x, y, z])), [a, b, c], mat, { r: 0.003, ...o }), COLORS = ['#b8452f', '#e2d3b0', '#2f5f63', '#33506b', '#d79b3a', '#6f4f86', '#efe7d6', '#3f6b45', '#c97d8a', '#8a5a6a'];
+  for (const s of [-1, 1]) put(s * 0.8, 0.55, 0, 0.016, 0.55, 0.16, 'oak'); put(0, 0.55, -0.15, 0.79, 0.53, 0.008, 'walnut'); for (const y of [0.05, 0.4, 0.74]) put(0, y, 0, 0.785, 0.013, 0.155, 'oak'); put(0, 1.095, 0, 0.83, 0.017, 0.172, 'oak'); put(0, 0.02, -0.01, 0.77, 0.02, 0.13, 'black');
+  let n = 0; for (const [y, gaps] of [[0.063, [[-0.76, -0.1], [0.32, 0.76]]], [0.413, [[-0.76, 0.05], [0.4, 0.76]]], [0.753, [[-0.4, 0.76]]]]) for (const [from, to] of gaps) { let x = from; while (x < to - 0.05) { const w = 0.018 + rnd(n, 61) * 0.026, h = 0.2 + rnd(n, 62) * 0.08; book(g, then(X, xf([x, y, 0.02 + rnd(n, 63) * 0.03])), w, h, 0.19, COLORS[Math.floor(rnd(n, 64) * COLORS.length)]); x += w + (rnd(n, 65) > 0.93 ? 0.04 : 0.001); n++; } }
+  for (const [x, y, w, c] of [[0.11, 0.063, 0.17, '#c9963f'], [0.22, 0.413, 0.14, '#4d6a55']]) g.box(then(X, xf([x, y + 0.11, 0.02])), [w, 0.11, 0.11], 'knit', { color: c, r: 0.018 }); g.ball(then(X, xf([-0.6, 0.853, 0.03])), 0.1, 'ceramic', { color: '#3f7f84' });
+  const T = then(X, xf([0.56, 1.112, 0])); g.lathe(T, [[0.0001, 0], [0.06, 0], [0.085, 0.13], [0.078, 0.133], [0.07, 0.11], [0.0001, 0.11]], 'ceramic', { color: '#d9a441', segs: 32 }); for (let i = 0; i < 26; i++) { const k = i * 2.4; home.plantLeaf(g, on(T, [0, 0.12, 0]), [Math.cos(k), 0.75 - (i % 5) * 0.2, Math.sin(k) * 0.55], 0.17 + rnd(i, 66) * 0.13, 0.022, home.GREENS[i % 4], 1.1); }
+  for (let i = 0; i < 3; i++) book(g, then(X, xf([-0.62, 1.112 + i * 0.03, 0.02], rz(-Math.PI / 2))), 0.028, 0.2 - i * 0.02, 0.15, COLORS[(i * 3) % 10]);
 }
 
 /** One room. Everybody's is the same, and the game paints the walls. */
@@ -112,6 +104,7 @@ export const den = {
 
 /** Things that move or change. The game puts them where they belong. Each stands on the point zero. */
 export const PROPS = {
+  ...RIDES,
   door: (g) => leaf(g, at(-DOOR.w / 2, 0, 0), DOOR.w, DOOR.h, '#ffffff', true),
   tower: (g) => corner.PARTS.tower(g),
   pillow0: (g) => home.pillow(g, xf(), '#e2d3b4', 0.2), pillow1: (g) => home.pillow(g, xf(), '#2f6f73', 0.2), pillow2: (g) => home.pillow(g, xf(), '#c8623f', 0.19), pillow3: (g) => home.pillow(g, xf(), '#d9a441', 0.17),

@@ -11,10 +11,20 @@ vec3 film(vec3 c) { vec3 p = pow(max(bend(mat3(0.842479, 0.0423282, 0.0423757, 0
 const FRAG_COMMON = `
 uniform highp sampler3D uNoise; uniform sampler2DArray uPics; uniform sampler2D uScreen; uniform highp sampler2D uAbove;
 uniform vec3 uEye; uniform vec4 uAboveAt; uniform vec4 uLight[6]; uniform vec3 uShine[6]; uniform vec3 uWide[6]; uniform vec3 uHigh[6]; uniform int uLights; uniform vec3 uMain; uniform vec2 uSize; uniform float uExposure; uniform vec4 uGlowing; uniform int uLess;
+uniform highp sampler2DShadow uSunMap, uNearMap; uniform mat4 uSunView, uNearView; uniform vec4 uSunTo; uniform vec3 uSunC, uSky[3]; uniform float uOut;
 float noise(vec3 p) { return texture(uNoise, p / 64.0).r; }
 float smoothNoise(vec3 p) { vec3 f = fract(p); return texture(uNoise, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, -1.0).r; }
 float fbm(vec3 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.1 + 5.0) + 0.2 * noise(p * 4.3 + 9.0); }
 float hash(ivec3 p) { uint h = (uint(p.x) * 374761393u) ^ (uint(p.y) * 668265263u) ^ (uint(p.z) * 2246822519u); h = (h ^ (h >> 13)) * 1274126177u; return float((h ^ (h >> 16)) & 0xffffffu) / 16777216.0; }
+/** The sky without clouds: uSky is its colour at the top, in the middle and at the horizon. */
+vec3 sky(vec3 d) { float h = max(d.y, 0.0), s = max(dot(d, uSunTo.xyz), 0.0); vec3 c = mix(uSky[2], uSky[1], smoothstep(0.0, 0.24, h)); c = mix(c, uSky[0], smoothstep(0.12, 0.8, h)); return c + uSunC * (0.05 * pow(s, 9.0) + 0.14 * pow(s, 90.0)); }
+/** How much of the sun gets to a place, past houses, trees and people. One picture has everything that stands still, the other what moves close to you. */
+float sunlit(vec3 p, vec3 n) {
+  vec3 q = p + n * 0.045 + uSunTo.xyz * 0.02, a = (uSunView * vec4(q, 1.0)).xyz * 0.5 + 0.5, b = (uNearView * vec4(q, 1.0)).xyz * 0.5 + 0.5; float s = 0.0, k = uLess > 0 ? 0.6 : 1.1; if (uLess > 0) { for (int i = 0; i < 4; i++) s += texture(uSunMap, a + vec3(vec2(i & 1, i >> 1) * 1.4 - 0.7, 0.0) / 4096.0); s *= 0.25; } else { for (int i = 0; i < 9; i++) s += texture(uSunMap, a + vec3(vec2(i % 3, i / 3) * 1.3 - 1.3, 0.0) / 4096.0); s /= 9.0; }
+  if (s > 0.0 && b.x > 0.01 && b.y > 0.01 && b.x < 0.99 && b.y < 0.99 && b.z < 1.0) { float t = 0.0; for (int i = 0; i < 4; i++) t += texture(uNearMap, b + vec3((vec2(i & 1, i >> 1) - 0.5) * k, 0.0) / 1024.0); s *= t * 0.25; } return s;
+}
+/** The bright spot of the sun on something smooth. */
+vec3 sunShine(vec3 N, vec3 v, float rough, vec3 F0) { vec3 h = normalize(uSunTo.xyz + v); float a = max(0.05, rough * rough), a2 = a * a, nh = max(dot(N, h), 0.0), q = nh * nh * (a2 - 1.0) + 1.0; return min((F0 + (1.0 - F0) * pow(1.0 - max(dot(h, v), 0.0), 5.0)) * a2 / (q * q) * 0.25 / max(0.1, max(dot(N, uSunTo.xyz), dot(N, v))), vec3(12.0)); }
 struct Surf { vec3 alb; vec3 bump; float rough; };
 Surf detail(int kind, vec3 p, vec3 base, float rough) {
   Surf s = Surf(base, vec3(0.0), rough);
@@ -51,7 +61,8 @@ vec3 finish(vec3 c) { vec2 q = gl_FragCoord.xy / uSize - 0.5; c *= uExposure * (
 vec3 paint(int kind, vec3 obj, vec3 pos, vec3 n, vec3 base, float rough, float metal, float sheen, vec3 light, float open) {
   vec3 v = normalize(uEye - pos); Surf s = detail(kind, obj, base, rough); vec3 N = normalize(n + s.bump), toMain = normalize(uMain - pos); light *= clamp(1.0 + dot(N - n, toMain) * 1.1, 0.3, 1.7) * open; float nv = max(dot(N, v), 0.0), glow = dot(light, vec3(0.33));
   vec3 F0 = mix(vec3(0.04), s.alb, metal), F = F0 + (max(vec3(1.0 - s.rough), F0) - F0) * pow(1.0 - nv, 5.0); vec3 alb = s.alb * (1.0 - metal); if (sheen > 0.0) alb += (s.alb * 0.7 + 0.12) * sheen * pow(1.0 - nv, 3.0);
-  vec3 c = alb * light * (1.0 - F * (1.0 - s.rough)); if (s.rough < 0.8) { float up = 0.55 + 0.45 * reflect(-v, N).y; c += F * light * mix(1.0, 0.45 + 1.1 * up, metal) * (metal > 0.5 ? 1.25 : 0.9 - s.rough); c += shine(pos, N, v, s.rough, F0) * clamp(glow * 3.0, 0.0, 1.0) * open; } return c;
+  vec3 c = alb * light * (1.0 - F * (1.0 - s.rough)); if (s.rough < 0.8) { vec3 r = reflect(-v, N); float up = 0.55 + 0.45 * r.y; vec3 back = light * mix(1.0, 0.45 + 1.1 * up, metal); if (uOut > 0.0) back = mix(back, mix(light * 0.55, sky(vec3(r.x, abs(r.y), r.z)), smoothstep(-0.05, 0.3, r.y)), uOut * (1.0 - s.rough)); c += F * back * (metal > 0.5 ? 1.25 : 0.9 - s.rough); c += shine(pos, N, v, s.rough, F0) * clamp(glow * 3.0, 0.0, 1.0) * open; }
+  if (uSunTo.w > 0.0) { float nl = dot(N, uSunTo.xyz); if (nl > 0.0) { float k = sunlit(pos, n); if (k > 0.0) c += uSunC * nl * k * (alb + (s.rough < 0.8 ? sunShine(N, v, s.rough, F0) : vec3(0.0))); } } return c;
 }
 `;
 
@@ -68,15 +79,23 @@ void main() {
 }`;
 
 export const HOUSE_FRAG = `${START}
-in vec3 vPos, vObj, vNorm, vCol, vLight; flat in vec4 vA, vB; flat in ivec4 vC; out vec4 outColor; uniform float uAlpha; uniform int uShadowed; uniform sampler2D uScreen2; uniform sampler2D uMirror; uniform int uMirrorOn;
+in vec3 vPos, vObj, vNorm, vCol, vLight; flat in vec4 vA, vB; flat in ivec4 vC; out vec4 outColor; uniform float uAlpha; uniform int uShadowed; uniform sampler2D uScreen2; uniform sampler2D uMirror; uniform int uMirrorOn, uCity; uniform float uNight; uniform vec3 uIn;
 ${FILM}${FRAG_COMMON}
+/** The city that you see from the rooms, at any time of the day. */
+vec3 skyline(vec2 p) {
+  vec3 c = mix(uSky[2], uSky[1], smoothstep(0.25, 0.9, p.y)); c *= mix(1.0, 0.9, smoothNoise(vec3(p.x * 5.0, p.y * 11.0, 2.0)));
+  for (int i = 0; i < 4; i++) { float k = float(i), n = mix(17.0, 6.0, k / 3.0), x = p.x * n + k * 3.7, id = floor(x), r = hash(ivec3(int(id), i, 71)), high = mix(0.62, 0.3, k / 3.0) * (0.62 + 0.6 * r), gap = abs(fract(x) - 0.5); if (p.y > high || gap > 0.47) continue; vec2 g = vec2(fract(x) * mix(5.0, 9.0, k / 3.0), p.y * mix(60.0, 26.0, k / 3.0)), f = fract(g); float on = step(hash(ivec3(int(id) * 40 + int(g.x), int(g.y), i + 80)), 0.42) * step(0.25, f.x) * step(f.x, 0.75) * step(0.3, f.y) * step(f.y, 0.8);
+    vec3 wall = mix(vec3(0.3, 0.2, 0.17), vec3(0.22, 0.23, 0.27), r) * mix(1.0, 0.05, uNight) * (uSky[1] * 0.9 + uSunC * 0.35) * 1.4; c = mix(mix(wall, wall * 0.55, step(0.25, f.x) * step(f.x, 0.75) * step(0.3, f.y) * step(f.y, 0.8)), uSky[2] * 0.9, mix(0.62, 0.05, k / 3.0)); c += vec3(1.0, 0.62, 0.28) * on * uNight * mix(0.25, 0.9, k / 3.0); } return c;
+}
 void main() {
   vec3 base = vA.rgb, n = normalize(vNorm), v = normalize(uEye - vPos); if (dot(n, v) < 0.0) n = -n; float metal = vB.w < 0.0 ? 1.0 : 0.0, sheen = max(vB.w, 0.0);
   bool lamp = vB.r + vB.g + vB.b > 0.0;
   if (vC.y >= 100) { vec2 at = vec2(vCol.x, 1.0 - vCol.y); vec3 c = pow((vC.y == 100 ? texture(uScreen, at) : texture(uScreen2, at)).rgb, vec3(2.2)) * vB.rgb * (vC.y == 100 ? uGlowing.z : 1.0); outColor = vec4(finish(c + vec3(0.004) * vLight + shine(vPos, n, v, 0.25, vec3(0.04)) * 0.6), 1.0); return; }
+  // The city is a big picture behind the window of a room, so it is only there when you look through that window
+  if (vC.y == uCity) { vec2 hole = mix(uIn, vObj, (-0.17 - uIn.z) / (vObj.z - uIn.z)).xy; if (uIn.z < -0.17 || abs(hole.x - 0.72) > 0.4 || abs(hole.y - 1.5) > 0.51) discard; outColor = vec4(finish(skyline(vCol.xy)), 1.0); return; }
   if (vC.y >= 0) base *= pow(texture(uPics, vec3(vCol.x, 1.0 - vCol.y, float(vC.y))).rgb, vec3(2.2)); else base *= vCol;
   if (lamp) { float on = uGlowing[vC.z]; vec3 off = base * vec3(0.75, 0.7, 0.62) * vLight * 0.8; outColor = vec4(finish(mix(off, vB.rgb * base * (0.72 + 0.28 * abs(dot(n, v))), on)), 1.0); return; }
-  if (vC.x == 7) { float F = 0.04 + 0.96 * pow(1.0 - abs(dot(n, v)), 5.0); vec3 c = shine(vPos, n, v, 0.08, vec3(0.04)) + vLight * F * 0.5; outColor = vec4(finish(c), clamp(F * 0.6 + dot(c, vec3(0.3)), 0.02, 0.9)); return; }
+  if (vC.x == 7) { float F = 0.04 + 0.96 * pow(1.0 - abs(dot(n, v)), 5.0); vec3 r = reflect(-v, n), c = shine(vPos, n, v, 0.08, vec3(0.04)) + (uOut > 0.5 ? mix(uSky[1] * 0.12, sky(vec3(r.x, abs(r.y), r.z)), smoothstep(0.1, 0.32, r.y)) * F * 0.7 : vLight * F * 0.5); outColor = vec4(finish(c), clamp(F * 0.6 + dot(c, vec3(0.3)), 0.02, 0.9)); return; }
   if (vC.w == 2 && uMirrorOn > 0) { vec3 c = texture(uMirror, gl_FragCoord.xy / uSize).rgb; outColor = vec4(c * vec3(0.95, 0.98, 0.98), 1.0); return; }
   float open = uShadowed > 0 && n.y > -0.3 ? mix(1.0, above(vPos + n * 0.02), smoothstep(-0.3, 0.35, n.y)) : 1.0;
   outColor = vec4(finish(paint(vC.x, vObj, vPos, n, base, vA.a, metal, sheen, max(vLight, 0.0), open)), uAlpha);
@@ -88,5 +107,7 @@ export const ABOVE_VERT = `${START}layout(location = 0) in vec4 aPos; uniform ma
 
 /** Soft light around lamps, and little pictures that always look at you. */
 export const DOT_VERT = `${START}uniform mat4 uView; uniform vec3 uAt, uRight, uUp; out vec2 vAt; void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; vAt = q; gl_Position = uView * vec4(uAt + uRight * q.x + uUp * q.y, 1.0); }`;
-export const DOT_FRAG = `${START}in vec2 vAt; uniform vec4 uColor; uniform sampler2D uPic; uniform int uKind; out vec4 outColor; void main() { if (uKind == 1) { vec4 c = texture(uPic, vec2(vAt.x, -vAt.y) * 0.5 + 0.5); outColor = vec4(c.rgb, c.a) * uColor.a; return; } float d = 1.0 - min(1.0, length(vAt)); outColor = vec4(uColor.rgb * (d * d * d * 0.7 + pow(d, 9.0)) * uColor.a, 0.0); }`;
+export const DOT_FRAG = `${START}in vec2 vAt; uniform vec4 uColor; uniform sampler2D uPic; uniform int uKind; uniform vec4 uAsh; out vec4 outColor; void main() { if (uKind == 1) { vec4 c = texture(uPic, vec2(vAt.x, -vAt.y) * 0.5 + 0.5); outColor = vec4(c.rgb, c.a) * uColor.a; return; }
+  if (uKind == 2) { float a = uAsh.x, l = length(vAt + 0.13 * sin(vAt.yx * 4.0 + a)), k = exp(-l * l * 3.4) * (1.0 - smoothstep(0.7, 1.0, length(vAt))); outColor = vec4(uColor.rgb * (0.85 + 0.25 * vAt.y), 1.0) * k * uColor.a; return; } /* smoke */
+  if (uKind == 3) { vec2 q = vAt * 1.25; float d = min(min(abs(q.y - 0.8) + step(0.7, abs(q.x)), abs(q.y + 0.8) + step(0.7, abs(q.x))), abs(q.x - q.y) * 0.7 + step(0.8, abs(q.y))); outColor = vec4(uColor.rgb, 1.0) * (1.0 - smoothstep(0.12, 0.2, d)) * uColor.a; return; } /* a letter Z */ float d = 1.0 - min(1.0, length(vAt)); outColor = vec4(uColor.rgb * (d * d * d * 0.7 + pow(d, 9.0)) * uColor.a, 0.0); }`;
 export { START, FILM, FRAG_COMMON };

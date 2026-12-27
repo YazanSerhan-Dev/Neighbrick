@@ -61,13 +61,13 @@ export function createCrowd(draw, people) {
     meshes[name] = { vao, count: m.c, at: m.i, lo: m.lo, span: m.hi.map((v, k) => v - m.lo[k]) };
   }
   const BOX = { lo: [-0.9, 0, -0.9], hi: [0.9, 2.3, 0.9] };
-  draw.extra.push((scene, view, eye, w, h, { mirrored, above: fromBelow, basics, lamps }) => {
+  draw.extra.push((scene, view, eye, w, h, { mirrored, above: fromBelow, shadow, basics, lamps }) => {
     const { p, at } = fromBelow ? above : main; gl.useProgram(p); gl.uniformMatrix4fv(at.uView, false, view); if (!fromBelow) basics(at, scene, eye, w, h);
     for (const who of scene.people) {
       if (!fromBelow && !draw.inSight(view, BOX, who.model)) continue; const { look } = who, first = who.self && !mirrored && !fromBelow; gl.uniformMatrix4fv(at.uModel, false, who.model); gl.uniform4fv(at.uBones, who.bones);
-      if (!fromBelow) { lamps(at, who.lamps, who.on); gl.uniform3fv(at.uCube, who.cube); gl.uniform2fv(at.uCubeAt, who.heights); gl.uniform3fv(at.uSlots, look.slots); gl.uniform1i(at.uPattern, look.pattern); gl.uniform1f(at.uClip, look.clip); gl.uniform1f(at.uFlash, who.flash ?? 0); }
+      if (!fromBelow) { lamps(at, who.lamps, who.on); gl.uniform3fv(at.uCube, who.cube); gl.uniform2fv(at.uCubeAt, who.heights); gl.uniform3fv(at.uSlots, look.slots); gl.uniform1i(at.uPattern, look.pattern); gl.uniform1f(at.uClip, look.clip); gl.uniform1f(at.uFlash, who.flash ?? 0); gl.uniform1f(at.uOut, who.out ?? 0); }
       // Through your own eyes you see your body, but not your head
-      const parts = first ? [...look.body, ...who.hands] : fromBelow ? look.body : [...look.body, ...who.hands, `face-${who.face}`, ...(who.face === 'calm' || who.face === 'talk' ? [look.lids] : []), ...look.head];
+      const parts = first ? [...look.body, ...who.hands] : fromBelow && !shadow ? look.body : [...look.body, ...who.hands, `face-${who.face}`, ...(who.face === 'calm' || who.face === 'talk' ? [look.lids] : []), ...look.head];
       for (const name of parts) { const m = meshes[name]; if (!m) continue; gl.uniform3fv(at.uLo, m.lo); gl.uniform3fv(at.uSpan, m.span); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, m.at); }
     }
   });

@@ -4,8 +4,8 @@ A pixel-art building that stands on your desktop, lives the way your computer do
 and grows with the time you spend together.
 
 Friends' buildings can stand next to yours, on a small street that you share. You
-can knock on their doors and leave them gifts. Or go in yourself: walk through the house
-that you all share, visit their rooms and slap them.
+can knock on their doors and leave them gifts. Or go there yourself: walk down your
+street, drive a car with your friends, visit them at home and slap them.
 The plan is to grow that into a city where every building is a real computer.
 
 ![Seven pixel-art buildings on a street corner at dusk. Some have neon signs, factory chimneys, a café or climbing plants, and people walk along the pavement](docs/street.png)
@@ -18,7 +18,7 @@ The plan is to grow that into a city where every building is a real computer.
 | --- | --- |
 | **Buildings** | A small building in the corner of your screen, with your friends' buildings next to it |
 | **Rooms** | A window with [everyone at their desk](#the-room) and a living room to meet in |
-| **Play** | [The house itself](#play), in 3D, with you in it |
+| **Play** | [Your street](#play) in 3D, with you on it |
 
 The app starts with what you chose last time. The same three buttons are always at the top
 of its window, so you can switch whenever you like.
@@ -171,8 +171,12 @@ living room to move the window, and choose under **You in the room** who you wan
 
 ## Play
 
-Press **Play**, and you stand in the living room yourself. Behind it is a hallway with a room
-for everyone on your street, with their real screens on the desk.
+Press **Play**, and you stand in the living room yourself. Go out of the front door, and you are
+on your street. Everybody has a building there, as tall and in the same colour as on the
+desktop, with smoke and lights that show how busy their PC is. Behind its door is their room, with
+their real screens on the desk. The sun follows your clock, so in the evening the lamps go on.
+
+![Four pictures from the street: somebody drives past in a red convertible, two friends in the same car, somebody on a skateboard on top of a ramp, and the street at night with lit windows and somebody who waves in front of a small house](docs/outside.webp)
 
 ![Four pictures from the game: a slap in the living room with stars around somebody's head, somebody at the desk in their own room, somebody in a green dragon suit in front of the wardrobe with clothes to choose from, and an arcade machine with a list of best scores](docs/play.webp)
 
@@ -181,7 +185,8 @@ for everyone on your street, with their real screens on the desk.
 | W A S D, Shift, Space | Walk, run, jump |
 | Mouse | Look around |
 | Click | Slap whoever is in front of you, or throw what you hold |
-| E | Use what you look at: lamps, the TV, the record player, the bell, doors, seats, pillows, popcorn, the cat |
+| E | Use what you look at: cars, bikes, lamps, the TV, the record player, the bell, doors, seats, pillows, popcorn, the cat |
+| B | Get on your skateboard, or put it away |
 | F5 or C | Change between your own eyes, from behind and from the front |
 | G, or 1 to 8 | Wave, dance, floss, cheer, laugh, point, sit on the floor, fall asleep |
 | Tab | Who is here, and how long a message takes to them and back |
@@ -190,13 +195,18 @@ for everyone on your street, with their real screens on the desk.
 | Q | Put something down |
 | F11, Escape | Full screen, menu |
 
-- **Clothes** are in the wardrobe next to the door. Most of them are free. Six belong to the
+- **Getting around:** you can walk, or skate, ride or drive. Everybody has a skateboard: look where
+  you want to go, W pushes, S brakes and Space jumps. There are ramps for it on the corner. The bikes
+  take one friend on the back. The two cars take four people: whoever gets in first drives,
+  and Space is the handbrake. Click to honk or ring. Watch out, a car can knock you over.
+- **Clothes** are in the wardrobe at the back of the living room. Most of them are free. Six belong to the
   [rare things](#rare-things), like a dragon suit and a golden crown, and you have to finish
   those first. They only show in the game: the people in **Rooms** are films.
 - **Your door** is up to you: open, closed, or friends have to knock. When somebody knocks,
   press O to let them in. Nobody can be locked in.
 - **The arcade machine** has three small games, and a list with the best scores on your street.
 - Playing Neighbrick counts as gaming, like any other game.
+- **The living room** belongs to everyone, and anybody can open and close its front door.
 - Friends who aren't playing sit in their room, or in the living room if they hang out there.
   You can visit them, but not slap them.
 - If your graphics card has a hard time, the picture gets a little less sharp by itself. Under
@@ -204,7 +214,7 @@ for everyone on your street, with their real screens on the desk.
 
 There is no game server. The PCs of friends who play talk straight to each other, so the first
 time the app tells you what that means and asks if you want it. If you say no, you can still
-look around alone. Some internet connections don't allow it, often mobile ones and those of
+look around alone. Everyone needs a version with the street, 0.12.0 or newer, to meet in it. Some internet connections don't allow it, often mobile ones and those of
 schools and companies. Then the list behind Tab says so.
 
 ## Trips
@@ -353,7 +363,7 @@ systems yet.
   everything else.
 - Playing together works the same way, and is off until you say yes. While the game is open
   after that, your PC connects to those of all friends who play, hang out with voice on, or
-  do so later. They get where you are and what you do in the house, what you wear, how you
+  do so later. They get where you are and what you do in the game, what you wear, how you
   set your door and your best scores. What they can send is checked in
   [`lib/together.js`](lib/together.js). When you leave the game, the connections close.
 - What you say is encrypted from PC to PC. It is never recorded, and never passes through a

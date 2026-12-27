@@ -33,8 +33,19 @@ const SIT = {
   floor: (t, look) => ({ pelvis: [0, 0.13, 0], torso: [0.06 + 0.012 * Math.sin(t * 1.6), 0, 0], head: [-look[1] * 0.75, look[0], 0], hands: [lap(-1, 0.27, 0.28, 0.2), lap(1, 0.27, 0.28, 0.2)], feet: [{ p: [0.13, 0.095, 0.3], yaw: 0.9, pitch: 0, pole: [-1, 0.32, 0.25] }, { p: [-0.11, 0.095, 0.42], yaw: -0.9, pitch: 0, pole: [1, 0.32, 0.25] }] }),
 };
 
+/** On the street. Here every number is a real place on the car or the bike, whoever sits on it. `steer` and `turn` say how the wheels and the pedals are. */
+const RIDING = {
+  drive: (t, look, { steer = 0 }) => { const a = steer * 1.3; return { pelvis: [0, 0.585, -0.02], torso: [-0.17 + 0.006 * Math.sin(t * 1.6), 0, steer * 0.04], head: [0.14 - look[1] * 0.75, look[0], 0], hands: [-1, 1].map((s) => { const u = s * Math.cos(a) * 0.15 - Math.sin(a) * 0.06, v = s * Math.sin(a) * 0.15 + Math.cos(a) * 0.06; return { p: [u, 0.86 + v * 0.8 - 0.02, 0.36 + v * 0.35], d: norm([-s * 0.35, 0.55, 0.75]), up: norm([s * 0.5, 0.5, -0.6]), curl: 1.5, pole: norm([s * 0.8, -0.8, -0.2]) }; }), feet: [{ p: [-0.11, 0.39, 0.6], yaw: -0.1, pitch: -0.5, pole: [-0.2, 1, 0.6] }, { p: [0.11, 0.38, 0.56], yaw: 0.1, pitch: -0.35, pole: [0.2, 1, 0.6] }] }; },
+  ride: (t, look) => ({ pelvis: [0, 0.6, -0.03], torso: [-0.15 + 0.01 * Math.sin(t * 1.6), 0, 0], head: [0.12 - look[1] * 0.75, look[0], 0], hands: [lap(-1, 0.72, 0.24, 0.13), lap(1, 0.72, 0.22, 0.13)], feet: [-1, 1].map((s) => ({ p: [s * 0.11, 0.37, 0.4 + s * 0.02], yaw: s * 0.1, pitch: -0.1, pole: [s * 0.2, 1, 0.6] })) }),
+  pedal: (t, look, { steer = 0, turn = 0 }) => ({ pelvis: [0, 1.005, 0.0], torso: [0.36, 0, 0], head: [-0.3 - look[1] * 0.75, look[0], 0], hands: [-1, 1].map((s) => { const c = Math.cos(steer * 0.55), n = Math.sin(steer * 0.55), x = s * 0.272, z = -0.13; return { p: [x * c + z * n, 1.045, 0.565 + z * c - x * n], d: norm([-s * 0.12, -0.25, 1]), up: norm([s * 0.3, 1, 0.1]), curl: 1.4, pole: norm([s * 0.9, -0.6, -0.3]) }; }), feet: [-1, 1].map((s) => ({ p: [s * 0.12, 0.392 - Math.cos(turn) * s * 0.16, 0.1 + Math.sin(turn) * s * 0.16 * -1], yaw: 0, pitch: 0.12 - 0.18 * Math.sin(turn) * s, pole: [s * 0.12, 0.4, 1] })) }),
+  back: (t, look) => ({ pelvis: [0, 0.9, 0], torso: [0.1 + 0.01 * Math.sin(t * 1.6), 0, 0], head: [-0.04 - look[1] * 0.75, look[0], 0], hands: [-1, 1].map((s) => ({ p: [s * 0.17, 1.08, 0.36], d: norm([-s * 0.35, 0, 1]), up: norm([s, 0.3, 0]), curl: 0.7, pole: norm([s, -0.6, -0.2]) })), feet: [-1, 1].map((s) => ({ p: [s * 0.2, 0.42, 0.1], yaw: s * 0.15, pitch: 0.25, pole: [s * 0.5, 0.4, 1] })) }),
+  // Sideways on the board, so what is in front of the board is to the side of the body
+  board: (t, look, { steer = 0, pushing = 0, air }) => { const low = air ? 0.1 : 0.03, w = Math.sin(t * 2.2) * 0.02, push = pushing > 0 ? 1 : 0, k = (pushing * 1.35) % 1, down = push && k < 0.45; return { pelvis: [0.02, 0.93 - low - (down ? 0.05 : 0), 0.02 + steer * 0.05], torso: [0.16 + steer * 0.14, 0.18, w], head: [-0.1 - look[1] * 0.75, clamp(look[0], -1.35, 1.35), 0], hands: [-1, 1].map((s) => ({ p: [s * (0.5 + 0.03 * Math.sin(t * 1.9 + s)), 1.06 + s * w * 3 + (air ? 0.14 : 0), 0.16], d: norm([s, 0.05, 0.25]), up: norm([0, 1, 0]), curl: 0.35, pole: norm([s * 0.2, -1, -0.4]) })), feet: [{ p: [-0.19, 0.186, 0.0], yaw: -0.15, pitch: 0, pole: [-0.35, 0.3, 1] }, down ? { p: [0.12 + k * 0.9, 0.085, -0.2], yaw: 0.5, pitch: k * 0.8, pole: [0.2, 0.3, 1] } : { p: [0.2, 0.186, 0.0], yaw: 0.25, pitch: 0, pole: [0.35, 0.3, 1] }] }; },
+};
+const smaller = (p, k) => { const s = (v) => mul(v, 1 / k); return { ...p, pelvis: s(p.pelvis), hands: p.hands.map((h) => ({ ...h, p: s(h.p) })), feet: p.feet.map((f) => ({ ...f, p: [f.p[0] / k, (f.p[1] - 0.08) / k + 0.08, f.p[2] / k] })) }; };
+
 /** The seat stays as high as it is, whoever sits on it. */
-const sit = (seat, q, look) => { const p = SIT[seat](q.t, look), k = q.tall ?? 1; if (k === 1 || seat === 'floor' || seat === 'arcade') return p; const up = p.pelvis[1] / k - p.pelvis[1], lift = (v) => [v[0], v[1] + up, v[2]]; return { ...p, pelvis: lift(p.pelvis), hands: p.hands.map((h) => ({ ...h, p: lift(h.p) })) }; };
+const sit = (seat, q, look) => { if (RIDING[seat]) return smaller(RIDING[seat](q.t, look, { air: q.air, ...q.ride }), q.tall ?? 1); const p = SIT[seat](q.t, look), k = q.tall ?? 1; if (k === 1 || seat === 'floor' || seat === 'arcade') return p; const up = p.pelvis[1] / k - p.pelvis[1], lift = (v) => [v[0], v[1] + up, v[2]]; return { ...p, pelvis: lift(p.pelvis), hands: p.hands.map((h) => ({ ...h, p: lift(h.p) })) }; };
 
 /** Moves you can choose. Each changes the pose somebody has anyway. `time` is how long it takes, or 0 for as long as you like. */
 export const MOVES = {
@@ -70,7 +81,7 @@ const other = (p) => ({ pelvis: flip(p.pelvis), torso: turned(p.torso), head: tu
  * `act` with `actT`, `hold`, and `look`, where the head turns to.
  */
 export function poseOf(person) {
-  const q = { ...person, way: person.way && [-person.way[0], person.way[1]] }, look = [-clamp(q.look?.[0] ?? 0, -1.1, 1.1), clamp(q.look?.[1] ?? 0, -1, 1)], move = q.move && MOVES[q.move], seat = q.seat ?? move?.sit;
+  const q = { ...person, way: person.way && [-person.way[0], person.way[1]] }, wide = person.seat === 'board' ? 1.5 : 1.1, look = [-clamp(q.look?.[0] ?? 0, -wide, wide), clamp(q.look?.[1] ?? 0, -1, 1)], move = q.move && MOVES[q.move], seat = q.seat ?? move?.sit;
   let p = seat ? sit(seat, q, look) : q.fast > 0.12 ? going({ ...q, look }) : breathing(q.t, look); if (!seat && q.fast > 0.12 && q.fast < 0.7) p = mixPose(breathing(q.t, look), p, (q.fast - 0.12) / 0.58);
   if (q.air && !seat) p = flying(p, q.fall ?? 0); if (q.hold && !(q.act === 'throw')) p = holding(p, 1); if (move?.do && (!seat || move.time)) p = move.do(p, q.moveT); if (q.act) p = ACTS[q.act].do(p, q.actT); return other(p);
 }

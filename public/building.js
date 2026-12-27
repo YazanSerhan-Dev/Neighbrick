@@ -1,6 +1,7 @@
 // Draws the street as pixel art. Everything is made of small isometric boxes.
 // Ground coordinates: "a" runs down-right, "b" runs down-left, "z" is up.
 // Your building stands on the corner. Neighbours stand along the two roads behind it.
+import { LOOKS, mixColor as mix, rgb, skyAt } from './colors.js';
 import { CRANE_ROOM, createEventScene, PARK_AT, VEHICLES } from './events.js';
 import { createInside, insideSize, WIDE } from './inside.js';
 import { createPeople, doorsOf, groundAt } from './people.js';
@@ -22,12 +23,7 @@ const PLOT = 80;           // how much road a neighbour's plot takes up
 const TOUR_SECONDS = 5.5;  // how long the van waits while people get in or out
 const TO_FIRST = 74;      // from the middle of your building to the first neighbour's
 
-// Brick colours: lit wall, shaded wall, awning
-export const LOOKS = [
-  ['#b5614c', '#8b4544', '#3f8580'],
-  ['#c9a26b', '#9c7653', '#b5503f'], ['#6f86a8', '#53648a', '#d08a3c'], ['#7f9a80', '#5c7568', '#b5503f'],
-  ['#94657f', '#6f4a68', '#4f8f88'], ['#d3c2a5', '#a8957f', '#4f6aa0'], ['#757286', '#565368', '#c98f3d'],
-];
+export { LOOKS };
 
 // Small pictures, one letter per colour. A dot is empty.
 const INVADER = ['..#.....#..', '...#...#...', '..#######..', '.##.###.##.', '###########', '#.#######.#', '#.#.....#.#', '...##.##...'];
@@ -48,21 +44,7 @@ const GLYPHS = {
   E: ['111', '100', '110', '100', '111'], Z: ['111', '001', '010', '100', '111'],
 };
 
-// hour, sky top, sky middle, horizon, shade over the buildings, shade strength, night amount
-const SKY = [
-  [0, '#0b1330', '#18284f', '#3d4775', '#0b1440', 0.56, 1],
-  [5, '#0f1a3d', '#2a3662', '#6b5a80', '#0f1640', 0.5, 0.9],
-  [6.8, '#33497d', '#b07a8c', '#f4b78e', '#33265a', 0.28, 0.3],
-  [9, '#4b8fc2', '#8cc2dc', '#e6ecd9', '#33265a', 0, 0],
-  [16, '#4b8fc2', '#8cc2dc', '#efe6cb', '#33265a', 0, 0],
-  [18.2, '#2b3769', '#a8566f', '#f29d60', '#2d1c4c', 0.34, 0.45],
-  [20.5, '#0f1a3f', '#22315d', '#57507e', '#0b1440', 0.52, 0.95],
-  [24, '#0b1330', '#18284f', '#3d4775', '#0b1440', 0.56, 1],
-];
-
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const css = (c) => `rgb(${c.map(Math.round).join(' ')})`;
-const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Same input, same "random" number from 0 to 1. */
@@ -71,14 +53,6 @@ function noise(...parts) {
   for (const p of parts) { h ^= p | 0; h = Math.imul(h, 16777619); h ^= h >>> 13; }
   h = Math.imul(h ^ (h >>> 16), 2246822507);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-}
-
-function skyAt(hour) {
-  const i = SKY.findIndex((s, n) => hour >= s[0] && hour <= SKY[n + 1][0]);
-  const [p, q] = [SKY[i], SKY[i + 1]];
-  const t = (hour - p[0]) / (q[0] - p[0]);
-  const c = (n) => mix(rgb(p[n]), rgb(q[n]), t);
-  return { top: c(1), middle: c(2), horizon: c(3), shade: c(4), shadeAmount: p[5] + (q[5] - p[5]) * t, night: p[6] + (q[6] - p[6]) * t };
 }
 
 /** Pixel-exact isometric drawing on a canvas context, around an origin. */

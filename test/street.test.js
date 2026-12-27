@@ -50,7 +50,7 @@ test('two friends see each other, and only mood, floors, parts, colour, name, op
   b.show({ mood: 'calm', floors: 6, name: '', hang: 'yes', voice: true });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', rare: '04020', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, shows: '62', away: false, hang: true, stay: false, voice: true, fit: STARTERS[3], door: 2, play: true, talks: true });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 }, finds: '300000', rare: '04020', person: 2, doing: 'lab', desk: { screens: [[0, 0, 20, 11], [20, 2, 5, 8]], laptop: false, tower: true }, shows: '62', away: false, hang: true, stay: false, voice: true, fit: STARTERS[3], door: 2, play: true, old: false, talks: true });
   assert.equal(ada.id, a.me);
   assert.equal(a.neighbours()[0].color, null);
   assert.deepEqual([a.neighbours()[0].hang, a.neighbours()[0].voice], [false, false]); // nobody can be heard from the desk
@@ -248,6 +248,12 @@ test('visits from strangers and made-up ones are ignored', async (t) => {
   assert.deepEqual([heard.length, a.visits().length], [0, 0]);
   say({ to: me, what: 'knock' });
   await until(() => heard.length === 1, 'a real knock');
+});
+
+test('a friend whose game is too old is there, but does not play with you', async (t) => {
+  const { relay, secret, join } = await onStreet(t), a = join(); a.show({ mood: 'calm', floors: 5, name: 'Ada', play: true }); await until(() => a.status === 'online' && relay.log.length === 1, 'connection');
+  const keys = keysFor(secret), all = [['1a', true, [false, true]], ['2b', 1, [false, false]], ['3c', unseal(keys, relay.log[0].body).play, [true, false]], ['4d', 99, [false, false]]]; all.forEach(([id, play], i) => relay.replay(keys.topic, seal(keys, { v: 1, id: id.repeat(8), at: Date.now() + i, name: id, mood: 'calm', floors: 5, play })));
+  await until(() => a.neighbours().length === 4, 'all four'); for (const [id, , want] of all) { const n = a.neighbours().find((q) => q.name === id); assert.deepEqual([n.play, n.old], want, id); }
 });
 
 test('names and relay addresses are cleaned', () => {

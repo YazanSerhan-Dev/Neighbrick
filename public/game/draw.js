@@ -1,5 +1,5 @@
-// Draws the house and everything that moves in it. No outside libraries: this is all of it.
-import { clamp, cross, dot, lens, looking, mul, norm, sub, times } from './maths.js';
+// Draws the rooms and everything that moves in them. What is outside is in outside.js. No libraries: this is all of it.
+import { clamp, cross, dot, lens, looking, mul, norm, standing, sub, times } from './maths.js';
 import { ABOVE_FRAG, ABOVE_VERT, DOT_FRAG, DOT_VERT, HOUSE_FRAG, HOUSE_VERT } from './shaders.js';
 
 const EXPOSURE = 1.8, AROUND = 12; // metres that the shadow map covers
@@ -48,6 +48,7 @@ export async function createDraw(canvas, world, pictures) {
     const part = (i, n, kind, scaled, at) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, kind, scaled, 28, m.v + at); }; part(0, 3, gl.UNSIGNED_SHORT, true, 0); part(1, 2, gl.UNSIGNED_BYTE, false, 6); part(2, 2, gl.BYTE, true, 8); part(3, 4, gl.UNSIGNED_BYTE, true, 12); part(4, 3, gl.UNSIGNED_SHORT, true, 16); part(5, 3, gl.UNSIGNED_SHORT, true, 22); gl.bindVertexArray(null);
     meshes[name] = { vao, count: m.c, kind: m.n > 65535 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, at: m.i, lo: m.lo, hi: m.hi, span: m.hi.map((v, k) => v - m.lo[k]) };
   }
+  const CITY = world.mats.find((m) => m.name === 'city').tex, NONE = { to: [0, 1, 0, 0], c: [0, 0, 0], sky: new Float32Array(9), far: standing(0, 0, 0), near: standing(0, 0, 0), night: 1 };
   const empty = gl.createVertexArray(), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
   /** Is any of this box on the screen? */
@@ -60,7 +61,8 @@ export async function createDraw(canvas, world, pictures) {
   /** Sets the lamps that make highlights, for one part of the house. */
   function lamps(at, list, on, main) { const p = new Float32Array(24), c = new Float32Array(18), wide = new Float32Array(18), high = new Float32Array(18), use = list.slice(0, 6); use.forEach((l, i) => { p.set([...l.p, l.r], i * 4); c.set(l.e.map((v) => v * on[l.g]), i * 3); if (l.u) { wide.set(l.u, i * 3); high.set(l.v, i * 3); } }); gl.uniform3fv(at.uWide, wide); gl.uniform3fv(at.uHigh, high); gl.uniform4fv(at.uLight, p); gl.uniform3fv(at.uShine, c); gl.uniform1i(at.uLights, use.length); gl.uniform3fv(at.uMain, main ?? use[0].p); }
   /** What both the house and the people need to know. */
-  function basics(at, scene, eye, w, h) { for (const [name, unit] of [['uMats', 0], ['uNoise', 1], ['uPics', 2], ['uScreen', 3], ['uScreen2', 4], ['uAbove', 5], ['uMirror', 6]]) if (at[name]) gl.uniform1i(at[name], unit); gl.uniform3fv(at.uEye, eye); gl.uniform2f(at.uSize, w, h); gl.uniform1f(at.uExposure, EXPOSURE); gl.uniform1i(at.uLess, scene.less ? 1 : 0); gl.uniform4f(at.uAboveAt, scene.above[0], scene.above[1], hasAbove ? AROUND : 1e-6, 0); }
+  function basics(at, scene, eye, w, h) { for (const [name, unit] of [['uMats', 0], ['uNoise', 1], ['uPics', 2], ['uScreen', 3], ['uScreen2', 4], ['uAbove', 5], ['uMirror', 6]]) if (at[name]) gl.uniform1i(at[name], unit); gl.uniform3fv(at.uEye, eye); gl.uniform2f(at.uSize, w, h); gl.uniform1f(at.uExposure, EXPOSURE); gl.uniform1i(at.uLess, scene.less ? 1 : 0); gl.uniform4f(at.uAboveAt, scene.above[0], scene.above[1], hasAbove ? AROUND : 1e-6, 0);
+    const s = scene.sun ?? NONE; gl.uniform1i(at.uSunMap, 8); gl.uniform1i(at.uNearMap, 9); gl.uniform4fv(at.uSunTo, s.to); gl.uniform3fv(at.uSunC, s.c); gl.uniform3fv(at.uSky, s.sky); gl.uniformMatrix4fv(at.uSunView, false, s.far); gl.uniformMatrix4fv(at.uNearView, false, s.near); gl.uniform1f(at.uOut, 0); if (at.uCity) gl.uniform1i(at.uCity, CITY); if (at.uNight) gl.uniform1f(at.uNight, s.night); }
 
   function everything(scene, view, eye, w, h, { mirrored = false } = {}) {
     gl.useProgram(house.p); basics(at, scene, eye, w, h); gl.uniformMatrix4fv(at.uView, false, view); gl.uniform1i(at.uMirrorOn, mirrored || !scene.mirror ? 0 : 1); gl.uniform1f(at.uAlpha, 1); gl.uniform4f(at.uTintAll, 1, 1, 1, 0); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -68,27 +70,30 @@ export async function createDraw(canvas, world, pictures) {
     const tints = (name) => gl.uniform3fv(at.uTint, world.air[name].tint.flat()), glass = [];
     // The house itself, then the rooms that somebody can look into
     tints('house'); if (scene.living) { lamps(at, scene.lamps.living, scene.on); show('living', one, { on: scene.on }); glass.push(['houseGlass', one, scene.on, scene.lamps.living]); }
-    lamps(at, scene.lamps.hall, scene.on, scene.hallMain); show('hall', one, { on: scene.on });
-    tints('den'); for (const r of scene.rooms) { lamps(at, r.lamps, r.on); show('den', r.model, { on: r.on, wall: r.wall }); glass.push(['denGlass', r.model, r.on, r.lamps]); }
-    for (const t of scene.things) { lamps(at, t.lamps, t.on); show(t.mesh, t.model, { on: t.on, lit: 0, shadowed: 0, cube: t.cube, heights: t.heights, tint: t.tint }); }
+    tints('den'); for (const r of scene.rooms) { const m = r.model, d = [0, 1, 2].map((k) => eye[k] - m[12 + k]); gl.uniform3f(at.uIn, ...[0, 4, 8].map((c) => d[0] * m[c] + d[1] * m[c + 1] + d[2] * m[c + 2])); lamps(at, r.lamps, r.on); show('den', r.model, { on: r.on, wall: r.wall }); glass.push(['denGlass', r.model, r.on, r.lamps]); }
+    for (const p of scene.panes ?? []) glass.push([p.mesh, p.model, scene.on, p.lamps]);
+    for (const t of scene.things) { lamps(at, t.lamps, t.on); gl.uniform1f(at.uOut, t.out ?? 0); show(t.mesh, t.model, { on: t.on, lit: 0, shadowed: 0, cube: t.cube, heights: t.heights, tint: t.tint }); }
     for (const f of extra) f(scene, view, eye, w, h, { mirrored, basics, lamps });
-    gl.useProgram(house.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); for (const [name, model, on, list] of glass) { lamps(at, list.filter((l) => !l.u), on); show(name, model, { on }); }
+    if (scene.outside) outside.solid(scene, view, eye, w, h);
+    gl.useProgram(house.p); gl.uniform1f(at.uOut, scene.inStreet ? 1 : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); for (const [name, model, on, list] of glass) { lamps(at, list.filter((l) => !l.u), on); show(name, model, { on }); }
     // Soft light around the lamps
     gl.useProgram(dots.p); gl.uniformMatrix4fv(dots.at.uView, false, view); gl.uniform1i(dots.at.uKind, 0); gl.bindVertexArray(empty); gl.blendFunc(gl.ONE, gl.ONE);
     const R = [view[0], view[4], view[8]], f = norm(scene.dir), right = norm(cross(f, [0, 1, 0])), up = cross(right, f); void R;
+    if (scene.puffs?.length) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); for (const q of scene.puffs) { gl.uniform1i(dots.at.uKind, q.kind); gl.uniform3fv(dots.at.uAt, q.p); gl.uniform3fv(dots.at.uRight, mul(right, q.size)); gl.uniform3fv(dots.at.uUp, mul(up, q.size)); gl.uniform4f(dots.at.uColor, ...q.color, q.much); gl.uniform4f(dots.at.uAsh, q.a, 0, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } gl.uniform1i(dots.at.uKind, 0); gl.blendFunc(gl.ONE, gl.ONE); }
     for (const g of scene.glows) { const to = sub(g.p, eye), far = Math.hypot(...to); if (dot(to, mirrored ? scene.mirror.dir : f) < 0) continue; const p = sub(g.p, mul(to, Math.min(0.5, g.near / far))); gl.uniform3fv(dots.at.uAt, p); gl.uniform3fv(dots.at.uRight, mul(right, g.size)); gl.uniform3fv(dots.at.uUp, mul(up, g.size)); gl.uniform4f(dots.at.uColor, ...g.color, g.much); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
 
+  let outside = null;
   return {
-    gl, meshes, extra, program, texture, inSight, hasAbove,
+    gl, meshes, extra, program, texture, inSight, hasAbove, triangles, basics, set outside(v) { outside = v; },
     /** Puts a new picture on the television (0) or on the arcade machine (1). */
     screen(i, picture) { gl.activeTexture(gl.TEXTURE0 + screens[i].unit); gl.bindTexture(gl.TEXTURE_2D, screens[i].t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture); },
     /** Draws one picture of the whole scene. */
     frame(scene) {
-      const w = canvas.width, h = canvas.height, eye = scene.eye, proj = lens(scene.fov, w / h, 0.05, 60), view = times(proj, looking(eye, scene.dir, scene.roll)); scene.above = [Math.round(eye[0] / 0.25) * 0.25, Math.round(eye[2] / 0.25) * 0.25]; gl.disable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL);
+      const w = canvas.width, h = canvas.height, eye = scene.eye, proj = lens(scene.fov, w / h, 0.05, scene.outside ? 260 : 60), view = times(proj, looking(eye, scene.dir, scene.roll)); scene.above = [Math.round(eye[0] / 0.25) * 0.25, Math.round(eye[2] / 0.25) * 0.25]; gl.disable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL); if (scene.daylight) outside.before(scene, eye);
       if (hasAbove) { // everything that moves, seen from the floor
-        gl.bindFramebuffer(gl.FRAMEBUFFER, aboveF); gl.viewport(0, 0, MAP, MAP); gl.clearColor(99, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const k = 2 / AROUND, lo = -0.1, hi = 2.6, up = new Float32Array([k, 0, 0, 0, 0, 0, 2 / (hi - lo), 0, 0, k, 0, 0, -scene.above[0] * k, -scene.above[1] * k, -(hi + lo) / (hi - lo), 1]);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, aboveF); gl.viewport(0, 0, MAP, MAP); gl.clearColor(99, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const k = 2 / AROUND, lo = -0.4, hi = 3.4, up = new Float32Array([k, 0, 0, 0, 0, 0, 2 / (hi - lo), 0, 0, k, 0, 0, -scene.above[0] * k, -scene.above[1] * k, -(hi + lo) / (hi - lo), 1]);
         gl.enable(gl.DEPTH_TEST); gl.useProgram(aboveP.p); gl.uniformMatrix4fv(aboveP.at.uView, false, up); for (const t of scene.things) { if (t.flat) continue; const m = meshes[t.mesh]; gl.uniformMatrix4fv(aboveP.at.uModel, false, t.model); gl.uniform3fv(aboveP.at.uLo, m.lo); gl.uniform3fv(aboveP.at.uSpan, m.span); triangles(m); } for (const f of extra) f(scene, up, eye, MAP, MAP, { above: true });
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
