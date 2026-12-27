@@ -23,6 +23,27 @@ export function growthNews(before, after) {
   return news;
 }
 
+export const ROOM_NAMES = { library: 'Library', radio: 'Radio station', arcade: 'Arcade', band: 'Music cellar', office: 'Office', lab: 'Laboratory', cinema: 'Cinema', art: 'Art studio' };
+/** What you do to make each room grow. */
+export const ROOM_FROM = {
+  library: 'web browsing', radio: 'chats and calls', arcade: 'games', band: 'music', office: 'documents and mail',
+  lab: 'coding', cinema: 'films in a video app', art: 'drawing and editing',
+};
+const OTHER_ROOMS = {
+  lobby: ['Lobby', ''], attic: ['Bedrooms', ''], lift: ['Lift', ''], empty: ['Empty', 'a new room can open here'], boiler: ['Boiler room', 'burns harder when the processor works'],
+};
+/** What it says when you point at a room. */
+export function describeRoom({ room, used, own }) {
+  const [who, what] = OTHER_ROOMS[room] ?? [ROOM_NAMES[room], used ? (room === 'band' ? 'the band is playing' : own ? 'you were last here' : 'in use') : ''];
+  return { who, what };
+}
+export function roomNews(before, after) {
+  return Object.keys(ROOM_NAMES).filter((room) => after[room] > before[room]).map((room) => {
+    const name = ROOM_NAMES[room].toLowerCase();
+    return after[room] > 1 ? `The ${name} got bigger` : `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name} opened inside`;
+  });
+}
+
 /** Someone came to your door. */
 export function visitNews({ what, name, late }) {
   const who = name || 'A neighbour';

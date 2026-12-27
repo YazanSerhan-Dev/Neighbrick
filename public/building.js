@@ -2,7 +2,9 @@
 // Ground coordinates: "a" runs down-right, "b" runs down-left, "z" is up.
 // Your building stands on the corner. Neighbours stand along the two roads behind it.
 import { CRANE_ROOM, createEventScene, PARK_AT, VEHICLES } from './events.js';
+import { createInside, insideSize, WIDE } from './inside.js';
 import { createPeople, doorsOf, groundAt } from './people.js';
+import { cleanRooms } from '../lib/rooms.js';
 
 const HALF = 22;          // half the width of the widest part of the building
 const EDGE_BACK = -34;    // the plot of land runs from here...
@@ -171,6 +173,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     return {
       id, seed, look, name: '', side: 'corner', da: 0, db: 0,
       mood: 'calm', floors: 5, shownFloors: 5, cpu: 0, memory: 30, parts: NO_PARTS,
+      rooms: cleanRooms(), room: null, music: false,
       body: layer(), front: layer(), smoke: [], smokeDue: 0, sleepers: [], sleepDue: 0,
     };
   }
@@ -190,6 +193,10 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   let lastBack = 0, lastStreet = 0, lastGrow = 0, last = 0;
   let cars = [], carDue = 0, carCount = 0;
   let parked = null; // the fire engine or the lorry in front of your building
+  const inside = createInside({ noise, mix, rgb, css, reducedMotion });
+  let visiting;      // whose rooms you look at: null is you, undefined means you are outside
+  let dip = null;    // the short dark moment on the way in or out
+  const host = () => (visiting === undefined ? null : visiting === null ? own : neighbours.find((n) => n.id === visiting) ?? null);
 
   function extent() {
     const size = sizeFor(Math.max(own.floors, own.shownFloors), neighbours.map((n) => ({ floors: Math.max(n.floors, n.shownFloors) })));
@@ -197,10 +204,11 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     if (backdrop && events.now.delivery) size.height += CRANE_ROOM;
     return size;
   }
-  const situation = () => `${window.innerWidth} ${window.innerHeight} ${window.devicePixelRatio} ${neighbours.length}`;
+  const situation = () => `${window.innerWidth} ${window.innerHeight} ${window.devicePixelRatio} ${neighbours.length} ${host() ? insideSize(host().rooms).above : ''}`;
 
   function layout() {
     laidOutFor = situation();
+    if (host()) return layoutInside();
     const { left, right, height } = extent();
     if (!backdrop) {
       // On the desktop the window has already been given the right size
@@ -224,6 +232,16 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     resize(Math.ceil(area.canvasWidth * dpr / scale), Math.ceil(area.canvasHeight * dpr / scale), scale / dpr, () => [
       Math.round((area.left + area.width / 2) * dpr / scale + (left - right) / 2),
       Math.round(bottom - 78 - Math.max(0, bottom - needHeight) * 0.35),
+    ]);
+  }
+
+  function layoutInside() {
+    const dpr = window.devicePixelRatio || 1, area = freeArea(), { width, above, below } = insideSize(host().rooms);
+    const fits = Math.min(area.height * dpr / (above + below), area.width * dpr / width, 5 * dpr);
+    const scale = fits >= 2 ? Math.floor(fits) : Math.max(0.5, Math.floor(fits * 2) / 2);
+    const high = Math.round(area.height * dpr / scale);
+    resize(Math.ceil(area.canvasWidth * dpr / scale), Math.ceil(area.canvasHeight * dpr / scale), scale / dpr, () => [
+      Math.round((area.left + area.width / 2) * dpr / scale - WIDE / 2), Math.round(high - below - Math.max(0, high - above - below) * 0.4),
     ]);
   }
 
@@ -274,7 +292,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
         back.x.fillRect(Math.floor(noise(i, 1) * W), Math.floor(noise(i, 2) * H * 0.62), 1, 1);
       }
       // A crescent moon
-      const mx = Math.round(Math.min(ox + 110, W - 22)), my = 30;
+      const mx = Math.round(Math.min(ox + (host() ? WIDE + 24 : 110), W - 22)), my = 30;
       for (let y = -9; y <= 9; y++) for (let x = -9; x <= 9; x++) {
         if (x * x + y * y > 81 || (x + 5) ** 2 + (y + 3) ** 2 < 72) continue;
         back.x.fillStyle = `rgb(250 238 205 / ${sky.night})`;
@@ -740,8 +758,16 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     const dt = Math.min(0.2, (time - last) / 1000);
     last = time;
 
+    if (dip) {
+      dip.t += dt / 0.16;
+      if (dip.t >= 1 && !dip.done) { dip.done = true; arrive(dip.to); }
+      if (dip.t >= 2) dip = null;
+    }
+    if (visiting !== undefined && !host()) arrive(undefined); // they moved out while you were there
+
     // Resize events can arrive before the final size is known, so compare here instead
     if (laidOutFor !== situation()) layout();
+    if (host()) return drawInside(time, dt);
     const growing = [own, ...neighbours].filter((h) => h.shownFloors !== h.floors);
     if (growing.length && (reducedMotion || time - lastGrow > 70)) {
       for (const h of growing) h.shownFloors = reducedMotion ? h.floors : h.shownFloors + Math.sign(h.floors - h.shownFloors);
@@ -772,11 +798,34 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     }
     events.above(p, time, tiersFor(own.shownFloors).at(-1).top, parked?.kind === 'lorry' && parked.there);
     for (const house of farToNear()) drawAir(house);
+    drawDip();
     if (!backdrop) {
       screen.clearRect(0, 0, canvas.width, canvas.height);
       screen.imageSmoothingEnabled = false;
       screen.drawImage(small.c, 0, 0, canvas.width, canvas.height);
     }
+  }
+
+  function arrive(to) {
+    visiting = to;
+    if (host()) inside.set(host(), true);
+    layout();
+  }
+
+  function drawInside(time, dt) {
+    if (dirty || time - lastBack > 60_000) { drawBackdrop(); dirty = false; lastBack = time; }
+    animate(dt, time);
+    ctx.drawImage(back.c, 0, 0);
+    inside.draw(ctx, ox, oy, W, H, sky, time, dip ? 0 : dt);
+    const { x, y } = inside.chimney();
+    for (const s of host().smoke) if (!s.fire) drawSmoke(s, host(), ox + x, oy - y);
+    drawDip();
+  }
+
+  function drawDip() {
+    if (!dip) return;
+    ctx.fillStyle = `rgb(15 20 46 / ${1 - Math.abs(1 - dip.t)})`;
+    ctx.fillRect(0, 0, W, H);
   }
 
   /** Smoke, and the little z's of a sleeping PC. */
@@ -785,12 +834,8 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
     const chimneys = chimneysOf(house, roof);
     const x0 = ox + house.da - house.db, y0 = oy + (house.da + house.db) / 2;
     for (const s of house.smoke) {
-      const size = Math.round(s.size + s.age * 1.5);
-      const fade = (1 - s.age / s.life) * (house.mood === 'busy' ? 0.62 : 0.45);
-      const tone = mix(mix([232, 222, 218], [120, 108, 122], s.tone), sky.shade, sky.night * 0.28).map((v) => Math.max(38, v));
-      ctx.fillStyle = `rgb(${tone.map(Math.round).join(' ')} / ${fade})`;
       const { a, b, z } = s.fire ? { a: 12, b: HALF, z: 44 } : chimneys[Math.floor(s.from * chimneys.length)];
-      ctx.fillRect(Math.round(x0 + a - b + s.x - size / 2), Math.round(y0 + (a + b) / 2 - z - s.y - size), size, size);
+      drawSmoke(s, house, x0 + a - b, y0 + (a + b) / 2 - z);
     }
     for (const z of house.sleepers) {
       ctx.fillStyle = `rgb(246 234 216 / ${clamp(Math.min(z.age * 2, 4.5 - z.age), 0, 1)})`;
@@ -798,6 +843,14 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       const zx = Math.round(x0 + 12 + z.age * 5 + Math.sin(z.age * 2) * 2), zy = Math.round(y0 - roof.top - 24 - z.age * 8);
       GLYPHS.Z.forEach((row, y) => [...row].forEach((bit, x) => { if (bit === '1') ctx.fillRect(zx + x * big, zy + y * big, big, big); }));
     }
+  }
+
+  function drawSmoke(s, house, x, y) {
+    const size = Math.round(s.size + s.age * 1.5);
+    const fade = (1 - s.age / s.life) * (house.mood === 'busy' ? 0.62 : 0.45);
+    const tone = mix(mix([232, 222, 218], [120, 108, 122], s.tone), sky.shade, sky.night * 0.28).map((v) => Math.max(38, v));
+    ctx.fillStyle = `rgb(${tone.map(Math.round).join(' ')} / ${fade})`;
+    ctx.fillRect(Math.round(x + s.x - size / 2), Math.round(y - s.y - size), size, size);
   }
 
   /** Friends only send a mood, so how much light and smoke that means is made up here. */
@@ -815,7 +868,7 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       }
       const [cpu, memory] = GUESS[n.mood];
       if (n.color !== null) house.look = LOOKS[n.color];
-      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory }, placeFor(i));
+      return Object.assign(house, { name: n.name, mood: n.mood, floors: n.floors, parts: n.parts, cpu, memory, rooms: cleanRooms(n.rooms), room: n.mood === 'gaming' && n.rooms?.arcade ? 'arcade' : null }, placeFor(i));
     });
     // Someone with an older version doesn't say which colour they have, so give them a free one
     const free = new Set(LOOKS.filter((look) => ![own, ...neighbours].some((h) => h.look === look)));
@@ -830,16 +883,17 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
   requestAnimationFrame(frame);
 
   return {
-    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
+    set({ me, color, mood, floors, parts = NO_PARTS, cpu, memory, rooms, room = null, music = false, network: traffic, neighbours: list = [], visits: visited = [], events: happening = [] }) {
       const before = extent();
       const looks = () => JSON.stringify([own.mood, Object.values(events.now).map((e) => [e.kind, e.level]), neighbours.map((h) => [h.id, h.mood])]);
       const built = () => JSON.stringify([own, ...neighbours].map((h) => [h.parts, h.look, h.seed]));
       const looked = looks(), was = built();
-      Object.assign(own, { mood, floors, parts, cpu, memory, look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
+      Object.assign(own, { mood, floors, parts, cpu, memory, rooms: cleanRooms(rooms), room, music, look: LOOKS[color] ?? LOOKS[0], seed: seedFrom(me) });
       network = traffic;
       events.set(happening);
       setNeighbours(list);
       visits = visited;
+      if (host()) inside.set(host());
       people.update([own, ...neighbours], visits);
       if (looks() !== looked) lastStreet = 0;
       if (built() !== was) dirty = true;
@@ -852,6 +906,10 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       const box = canvas.getBoundingClientRect();
       const px = Math.floor((x - box.left) / box.width * W), py = Math.floor((y - box.top) / box.height * H);
       if (!(px >= 0 && py >= 0 && px < W && py < H)) return null;
+      if (host()) {
+        const spot = inside.at(px - ox, oy - py);
+        return spot && { ...spot, own: host() === own, x: box.left + (ox + spot.x) / W * box.width, y: box.top + (oy - spot.y) / H * box.height };
+      }
       const spot = events.places(parked && !parked.leaving && parked.at > 0 ? parked.at + carTrip(parked).leftEnd - 8 : null).findLast(([, left, right, top, bottom, along]) => {
         const dx = px - ox, dy = py - oy - (along === undefined ? 0 : dx / 2 + along);
         return dx >= left && dx <= right && dy >= top && dy <= bottom;
@@ -862,6 +920,11 @@ export function createScene(canvas, { reducedMotion = false, backdrop = true, fr
       const house = owner === 1 ? own : neighbours[owner - 2];
       if (house === own && events.now.battery) return { ...signFor(own), event: events.now.battery };
       return house ? signFor(house) : null;
+    },
+    /** Opens the wall of your own building (null) or a neighbour's (their id). Without an id you go back outside. */
+    enter(to) {
+      if ((dip && !dip.done ? dip.to : visiting) === to) return;
+      if (reducedMotion) arrive(to); else dip = { to, t: 0 };
     },
     /** Where a sign about your own building can hang. */
     home: () => signFor(own),

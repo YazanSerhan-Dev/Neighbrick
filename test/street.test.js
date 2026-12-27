@@ -42,21 +42,23 @@ test('messages can only be read with the invite, and changed ones are refused', 
   assert.equal(sealed.length, seal(keys, { mood: 'calm', name: '' }).length);
 });
 
-test('two friends see each other, and only mood, floors, parts, colour and name are sent', async (t) => {
+test('two friends see each other, and only mood, floors, parts, colour, name and open rooms are sent', async (t) => {
   const { relay, secret, join } = await onStreet(t);
   const a = join(), b = join();
-  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4 });
+  a.show({ mood: 'busy', floors: 11, name: 'Ada', cpu: 77, app: 'secret.exe', hours: { gaming: 40 }, parts: { arcade: 2, app: 'secret' }, color: 4, rooms: { library: 2, app: 'secret' }, room: 'library', music: true });
   b.show({ mood: 'calm', floors: 6, name: '' });
   await until(() => a.neighbours().length === 1 && b.neighbours().length === 1, 'both to meet');
   const [ada] = b.neighbours();
-  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4 });
+  assert.deepEqual({ ...ada, id: 0 }, { id: 0, name: 'Ada', mood: 'busy', floors: 11, parts: { arcade: 2, cafe: 0, workshop: 0, garden: 0 }, color: 4, rooms: { library: 2, radio: 0, arcade: 0, band: 0, office: 0, lab: 0, cinema: 0, art: 0 } });
   assert.equal(ada.id, a.me);
   assert.equal(a.neighbours()[0].color, null);
   for (const { topic, body } of relay.log) {
     const message = unseal(keysFor(secret), body);
-    assert.deepEqual(Object.keys(message).sort(), ['at', 'color', 'floors', 'id', 'mood', 'name', 'parts', 'v']);
+    assert.deepEqual(Object.keys(message).sort(), ['at', 'color', 'floors', 'id', 'mood', 'name', 'parts', 'rooms', 'v']);
     assert.deepEqual(Object.keys(message.parts).sort(), ['arcade', 'cafe', 'garden', 'workshop']);
+    assert.deepEqual(Object.keys(message.rooms).sort(), ['arcade', 'art', 'band', 'cinema', 'lab', 'library', 'office', 'radio']);
     assert.doesNotMatch(topic + body, /busy|Ada|secret/);
+    assert.doesNotMatch(JSON.stringify(message), /secret|music/);
   }
   a.show({ mood: 'gaming', floors: 11, name: 'Ada' });
   await until(() => b.neighbours()[0].mood === 'gaming', 'the new mood');

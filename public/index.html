@@ -17,8 +17,9 @@
   <fieldset id="tabs">
     <legend class="hidden">What to look at</legend>
     <label><input type="radio" name="tab" value="pc" checked><span>My PC</span></label>
-    <label><input type="radio" name="tab" value="building"><span>My building</span></label>
-    <label><input type="radio" name="tab" value="street"><span>My street</span></label>
+    <label><input type="radio" name="tab" value="building"><span>Building</span></label>
+    <label><input type="radio" name="tab" value="rooms"><span>Rooms</span></label>
+    <label><input type="radio" name="tab" value="street"><span>Street</span></label>
   </fieldset>
 
   <section id="pc">
@@ -65,6 +66,23 @@
     <p class="small"><span id="since"></span> It grows from the hours you spend at this PC and never shrinks. The hours stay on this PC. Turn a part off to take it down, for you and your neighbours.</p>
   </section>
 
+  <section id="rooms" hidden>
+    <h1 id="rooms-title">Rooms</h1>
+    <p id="rooms-now" aria-live="polite"></p>
+    <button type="button" class="plain" id="rooms-home" hidden>Back to your building</button>
+    <div id="rooms-own">
+      <fieldset id="ahead">
+        <legend>Look ahead</legend>
+        <label><input type="radio" name="ahead" value="0" checked><span>Now</span></label>
+        <label><input type="radio" name="ahead" value="4"><span>In a month</span></label>
+        <label><input type="radio" name="ahead" value="52"><span>In a year</span></label>
+      </fieldset>
+      <p id="visitors">Friends can visit</p>
+      <ul id="room-list"></ul>
+      <p class="small">Everything in a web browser counts for the library. Neighbrick keeps the hours for each room, never the names of your apps, and they stay on this PC. Friends see only the rooms you tick, and how big they are.</p>
+    </div>
+  </section>
+
   <section id="street" hidden>
     <h1>My street</h1>
 
@@ -77,7 +95,7 @@
         <button type="submit" class="plain">Join</button>
         <p id="join-error" role="alert"></p>
       </form>
-      <p class="small">Friends will see your mood, your building and this name. It travels encrypted through ntfy.sh, a free public message service. ntfy.sh can’t read it, but it does see your internet address.</p>
+      <p class="small">Friends will see your mood, your building, this name and any rooms you open to them. It travels encrypted through ntfy.sh, a free public message service. ntfy.sh can’t read it, but it does see your internet address.</p>
     </div>
 
     <div id="together" hidden>

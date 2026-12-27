@@ -1,7 +1,8 @@
-# Prints one line of JSON every few seconds, with numbers, true/false and disk letters only.
-# The foreground process id is used inside this script to find its GPU use.
-# App names, window titles and process ids are never printed.
-param([int]$EverySeconds = 3)
+# Prints one line of JSON every few seconds: numbers, true/false, disk letters, and which kind
+# of room the app in front belongs to, such as "library" for any web browser.
+# The app itself is only looked at inside this script. App names, window titles and process ids
+# are never printed. -RoomFor is for the tests: it says which room some made-up apps belong to.
+param([int]$EverySeconds = 3, [string]$RoomFor = '')
 
 Add-Type -TypeDefinition @'
 using System;
@@ -91,6 +92,115 @@ public static class Sensors {
         }
         lastGpu = now;
         return Math.Min(100, busiest);
+    }
+
+    // Which apps belong to which room. Apps that are not listed have no room.
+    static readonly string[] Lists = {
+        "library chrome msedge firefox opera opera_gx brave vivaldi arc zen librewolf waterfox floorp thorium chromium tor duckduckgo sidekick iexplore safari",
+        "radio discord discordptb discordcanary vesktop teams ms-teams msteams slack zoom whatsapp whatsapp.root telegram ayugram signal skype viber messenger element wechat weixin line kakaotalk guilded mumble teamspeak ts3client_win64 webex ciscocollabhost phoneexperiencehost",
+        "arcade steam steamwebhelper epicgameslauncher riotclientservices riotclientux leagueclientux leagueclient battle.net galaxyclient ubisoftconnect upc eadesktop xboxpcapp robloxplayerbeta minecraft minecraft.windows minecraftlauncher playnite.desktopapp playnite.fullscreenapp itch heroic retroarch dolphin pcsx2-qt rpcs3 ryujinx duckstation-qt ppssppwindows64 cemu geforcenow",
+        "band spotify applemusic itunes amazon~music tidal deezer qobuz foobar2000 musicbee winamp aimp mediamonkey clementine strawberry youtube~music youtube~music~desktop~app cider plexamp roon fl64 fl ableton~live reaper studio~one cubase audacity musescore4 musescore3 vcv~rack bandlab",
+        "office winword excel powerpnt outlook olk onenote onenotem msaccess mspub visio winproj soffice.bin notion obsidian evernote acrobat acrord32 foxitpdfreader foxitpdfeditor sumatrapdf pdfxedit thunderbird mailspring wps et wpp onlyoffice desktopeditors todoist ticktick anki zotero logseq joplin notepad notes wordpad calculatorapp hxoutlook hxcalendarappimm microsoft.notes",
+        "lab code code~-~insiders cursor windsurf devenv zed idea64 pycharm64 webstorm64 rider64 clion64 goland64 phpstorm64 rubymine64 datagrip64 rustrover64 studio64 eclipse netbeans64 sublime_text notepad++ atom windowsterminal wezterm-gui alacritty conemu64 mintty powershell pwsh powershell_ise cmd conhost git-bash githubdesktop gitkraken fork sourcetree docker~desktop postman insomnia dbeaver ssms arduino~ide matlab rstudio spyder unity unityhub unrealeditor godot claude chatgpt vmware virtualboxvm putty",
+        "cinema vlc mpc-hc64 mpc-hc mpc-be64 mpv mpvnet potplayermini64 potplayermini kmplayer64 smplayer microsoft.media.player video.ui wmplayer netflix plex plexhtpc jellyfinmediaplayer kodi stremio stremio-shell-ng disneyplus primevideo twitch",
+        "art photoshop illustrator lightroom afterfx adobe~premiere~pro adobe~media~encoder indesign adobe~audition affinity photo designer publisher figma blender krita gimp gimp-2.10 gimp-3 gimp-3.0 inkscape mspaint paintstudio.view paintdotnet clipstudiopaint aseprite resolve capcut kdenlive shotcut obs64 streamlabs~obs canva sketchup rhino cinema~4d maya zbrush coreldrw photos microsoft.photos darktable xd fusion360 substance3d~painter"
+    };
+    // Games have a thousand names, but they are installed in the same few places
+    static readonly string[] GameFolders = {
+        @"\steamapps\common\", @"\epic games\", @"\riot games\", @"\xboxgames\", @"\gog games\", @"\gog galaxy\games\", @"\ubisoft game launcher\games\",
+        @"\ea games\", @"\origin games\", @"\rockstar games\", @"\battle.net\", @"\minecraft launcher\", @"\.minecraft\", @"\roblox\versions\", @"\blizzard\"
+    };
+    static System.Collections.Generic.Dictionary<string, string> roomOf;
+
+    public static string Room(string path) {
+        if (string.IsNullOrEmpty(path)) return null;
+        if (roomOf == null) {
+            roomOf = new System.Collections.Generic.Dictionary<string, string>();
+            foreach (string list in Lists) {
+                string[] words = list.Split(' ');
+                for (int i = 1; i < words.Length; i++) roomOf[words[i].Replace('~', ' ')] = words[0];
+            }
+        }
+        path = path.ToLowerInvariant();
+        string name = path.Substring(path.LastIndexOf('\\') + 1), room;
+        if (name.EndsWith(".exe")) name = name.Substring(0, name.Length - 4);
+        if (roomOf.TryGetValue(name, out room)) return room;
+        foreach (string folder in GameFolders) if (path.Contains(folder)) return "arcade";
+        return null;
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref int size);
+    delegate bool EachWindow(IntPtr window, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EachWindow each, IntPtr extra);
+
+    static string PathOf(uint pid) {
+        IntPtr process = OpenProcess(0x1000, false, pid); // only allowed to ask which program it is
+        if (process == IntPtr.Zero) return null;
+        StringBuilder path = new StringBuilder(1024);
+        int size = path.Capacity;
+        bool ok = QueryFullProcessImageName(process, 0, path, ref size);
+        CloseHandle(process);
+        return ok ? path.ToString() : null;
+    }
+
+    static string RoomOf(IntPtr window) {
+        uint pid;
+        GetWindowThreadProcessId(window, out pid);
+        string path = PathOf(pid);
+        if (path != null && path.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) {
+            // Some Store apps live in a frame that belongs to Windows, so look at what is in the frame
+            uint inner = 0, frame = pid;
+            EnumChildWindows(window, delegate(IntPtr child, IntPtr extra) {
+                uint owner;
+                GetWindowThreadProcessId(child, out owner);
+                if (owner != frame) inner = owner;
+                return inner == 0;
+            }, IntPtr.Zero);
+            path = inner == 0 ? null : PathOf(inner);
+        }
+        return Room(path);
+    }
+
+    // The volume mixer's list says which apps are making sound. Nothing is listened to.
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class SoundDevices { }
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISoundDevices { void Skip1(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out ISoundDevice device); }
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISoundDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr settings, [MarshalAs(UnmanagedType.IUnknown)] out object result); }
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMixer { void Skip1(); void Skip2(); [PreserveSig] int GetSessionEnumerator(out IMixerList list); }
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMixerList { [PreserveSig] int GetCount(out int count); [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session); }
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMixerLine {
+        [PreserveSig] int GetState(out int state);
+        void Skip1(); void Skip2(); void Skip3(); void Skip4(); void Skip5(); void Skip6(); void Skip7(); void Skip8(); void Skip9(); void Skip10();
+        [PreserveSig] int GetProcessId(out uint pid);
+    }
+
+    static bool MusicPlaying() {
+        object devices = new SoundDevices(), mixer = null, line = null;
+        ISoundDevice speakers = null;
+        IMixerList list = null;
+        try {
+            Guid id = typeof(IMixer).GUID;
+            int count;
+            if (((ISoundDevices)devices).GetDefaultAudioEndpoint(0, 1, out speakers) != 0) return false; // no speakers
+            if (speakers.Activate(ref id, 23, IntPtr.Zero, out mixer) != 0 || ((IMixer)mixer).GetSessionEnumerator(out list) != 0 || list.GetCount(out count) != 0) return false;
+            for (int i = 0; i < count; i++) {
+                if (list.GetSession(i, out line) != 0) continue;
+                int state; uint pid;
+                bool playing = ((IMixerLine)line).GetState(out state) == 0 && state == 1 && ((IMixerLine)line).GetProcessId(out pid) == 0 && Room(PathOf(pid)) == "band";
+                Marshal.ReleaseComObject(line);
+                line = null;
+                if (playing) return true;
+            }
+            return false;
+        } finally {
+            foreach (object used in new object[] { line, list, mixer, speakers, devices }) if (used != null) Marshal.ReleaseComObject(used);
+        }
     }
 
     static long received;
@@ -190,8 +300,11 @@ public static class Sensors {
         string disks = "[]", online = "null";
         bool slowed = false, noZones = false;
         double busiest = 0;
+        bool music = false;
         for (long turn = 0; ; turn++) {
-            string gpuText = "null", netText = "null", battery = "null";
+            string gpuText = "null", netText = "null", battery = "null", room = null;
+            try { room = RoomOf(GetForegroundWindow()); } catch { }
+            if (turn % 2 == 0) try { music = MusicPlaying(); } catch { music = false; }
             try { double used = ForegroundGpu(gpu); busiest = Math.Max(busiest, used); gpuText = used.ToString("0.0", CultureInfo.InvariantCulture); } catch { }
             // Some things change slowly, so they are not looked at every time
             if (turn % 3 == 0) online = Online();
@@ -207,6 +320,7 @@ public static class Sensors {
             Console.Out.WriteLine("{\"idleSeconds\":" + IdleSeconds().ToString("0", CultureInfo.InvariantCulture)
                 + ",\"fullScreen\":" + (FullScreen() ? "true" : "false")
                 + ",\"frontScreen\":" + FrontScreen()
+                + ",\"room\":" + (room == null ? "null" : "\"" + room + "\"") + ",\"music\":" + (music ? "true" : "false")
                 + ",\"foregroundGpu\":" + gpuText + ",\"networkBytes\":" + netText + ",\"received\":" + (netText == "null" ? "null" : received.ToString(CultureInfo.InvariantCulture))
                 + ",\"online\":" + online + ",\"battery\":" + battery + ",\"disks\":" + disks
                 + ",\"heat\":{\"graphics\":" + (degrees < 0 ? "null" : degrees.ToString(CultureInfo.InvariantCulture))
@@ -218,4 +332,5 @@ public static class Sensors {
 }
 '@
 
-[Sensors]::Run($EverySeconds)
+if ($RoomFor) { $RoomFor.Split('|') | ForEach-Object { $room = [Sensors]::Room($_); if ($room) { $room } else { '-' } } }
+else { [Sensors]::Run($EverySeconds) }

@@ -7,9 +7,10 @@ import { createEvents, EXAMPLE_EVENTS } from '../lib/events.js';
 import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
+import { onlyOpen, ROOMS, roomsGrown } from '../lib/rooms.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { deliveredNews, eventNews, GIFTS, growthNews, visitNews } from '../public/words.js';
+import { deliveredNews, eventNews, GIFTS, growthNews, roomNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
@@ -21,7 +22,7 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '' };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], openRooms: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '' };
 let building = null;
 let details = null;
 let tray = null;
@@ -58,6 +59,7 @@ function loadSettings() {
     if (typeof saved.version === 'string') settings.version = saved.version;
     for (const [name, { left, told }] of Object.entries(saved.disks ?? {})) if (/^[A-Z]$/.test(name)) settings.disks[name] = { left: Number(left) || 0, told: Number(told) || 0 };
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
+    if (Array.isArray(saved.openRooms)) settings.openRooms = ROOMS.filter((room) => saved.openRooms.includes(room));
   } catch (error) {
     // First start: any colour, so friends don't all begin with the same building
     if (error.code === 'ENOENT') { settings.color = Math.floor(Math.random() * COLORS); saveSettings(); }
@@ -81,7 +83,7 @@ function announce(...texts) {
 /** What friends are told. Examples from the details window never get here. */
 function forNeighbours() {
   const { mood, floors, parts, color } = live.public;
-  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name };
+  return { mood: streetInfo.hideAway && mood === 'asleep' ? 'calm' : mood, floors, parts, color, name: streetInfo.name, rooms: onlyOpen(live.rooms, settings.openRooms) };
 }
 
 function paint(color) {
@@ -235,17 +237,19 @@ function eventsNow(facts) {
   return events;
 }
 
-function onReading({ mood, here, facts, ...data }) {
-  const before = grown(life.hours);
-  life.add({ mood, here });
-  const { floors, parts } = grown(life.hours);
+function onReading({ mood, here, facts, room, lately, music, ...data }) {
+  const before = grown(life.hours), roomsBefore = roomsGrown(life.rooms);
+  life.add({ mood, here, room, music });
+  const { floors, parts } = grown(life.hours), rooms = roomsGrown(life.rooms);
   live = {
     ...data,
     events: eventsNow(facts),
-    life: { hours: life.hours, since: life.since, hidden: settings.hiddenParts },
+    // The inside of your building. Friends get only the rooms you opened, in forNeighbours.
+    rooms, room: lately, music,
+    life: { hours: life.hours, rooms: life.rooms, since: life.since, hidden: settings.hiddenParts, open: settings.openRooms },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
-  const grew = growthNews(before, { floors, parts });
+  const grew = [...growthNews(before, { floors, parts }), ...roomNews(roomsBefore, rooms)];
   if (grew.length) { life.keep(); announce(...grew); }
   // Step aside only for a full-screen app on the same screen as the building
   const physical = data.fullScreenOn && screen.screenToDipRect(null, data.fullScreenOn);
@@ -279,10 +283,10 @@ function createBuilding() {
   building.loadFile(here('../public/desktop.html'));
 }
 
-/** `atEvent` when you clicked on something that is going on, so that is what you see first. */
-function openDetails(atEvent = false) {
+/** `at` is what you see first: 'event', 'inside' (your rooms) or the id of a neighbour (theirs). */
+function openDetails(at = null) {
   if (details) {
-    if (atEvent) details.webContents.send('look-at-event');
+    if (at) details.webContents.send('look-at', at);
     if (details.isMinimized()) details.restore();
     return details.focus();
   }
@@ -293,7 +297,7 @@ function openDetails(atEvent = false) {
   details.removeMenu();
   lockDown(details);
   details.once('ready-to-show', () => details?.show());
-  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); });
+  details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); if (at) details?.webContents.send('look-at', at); });
   details.on('closed', () => { details = null; preview = null; exampleEvent = null; stopMeasuring?.(); stopMeasuring = null; places = []; refresh(); });
   details.loadFile(here('../public/index.html'));
 }
@@ -355,13 +359,15 @@ function openVisitMenu(id) {
     { type: 'separator' },
     { label: 'Knock on the door', click: () => visit(id, 'knock') },
     ...Object.entries(GIFTS).map(([what, words]) => ({ label: `Leave ${words}`, click: () => visit(id, what) })),
+    { type: 'separator' },
+    { label: 'Go inside', click: () => openDetails(id) },
   ]));
 }
 
 const from = (event, window) => window !== null && event.sender === window.webContents;
 
 ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgnoreMouseEvents(!on, { forward: true }); });
-ipcMain.on('open-details', (event, atEvent) => { if (from(event, building)) openDetails(atEvent === true); });
+ipcMain.on('open-details', (event, at) => { if (from(event, building)) openDetails(at === 'event' ? 'event' : 'inside'); });
 ipcMain.on('open-menu', (event) => { if (from(event, building)) tray?.popUpContextMenu(menu); });
 ipcMain.on('open-visit-menu', (event, id) => { if (from(event, building)) openVisitMenu(id); });
 ipcMain.on('news-read', (event) => { if (from(event, building) && news.length) { news.shift(); refresh(); } });
@@ -427,6 +433,13 @@ ipcMain.on('pick-color', (event, color) => {
 ipcMain.on('show-part', (event, name, on) => {
   if (!from(event, details) || !Object.hasOwn(PARTS, name)) return;
   setSetting('hiddenParts', Object.keys(PARTS).filter((part) => (part === name ? !on : settings.hiddenParts.includes(part))));
+});
+ipcMain.on('share-room', (event, name, on) => {
+  if (!from(event, details) || !ROOMS.includes(name)) return;
+  setSetting('openRooms', ROOMS.filter((room) => (room === name ? on === true : settings.openRooms.includes(room))));
+  if (live) live.life.open = settings.openRooms;
+  tellStreet();
+  sendStreetToDetails();
 });
 ipcMain.on('resize', (event, steps) => { if (from(event, building) && !drag) setSize(settings.size + Math.sign(steps) * SIZES.step); });
 ipcMain.on('set-size', (event, size) => { if (from(event, details)) setSize(size); });

@@ -23,7 +23,7 @@ restart. If you choose **Later**, the update is installed the next time the app 
 
 ## Living with it
 
-- **Click** the building to look closer and try the other moods.
+- **Click** the building to go inside. From there you can also try the other moods.
 - **Drag** it anywhere, on any screen.
 - **Scroll** on it to make it bigger or smaller.
 - **Right-click** it, or the small building near the clock, to hide it, start it
@@ -50,8 +50,33 @@ What you do decides what else appears:
 Residents move in as it grows. They stroll when you take it easy, hurry when the PC
 works hard, dance when you play and go home when you leave. Then the cat takes over.
 
-**My building** shows what comes next. You can also pick a colour there and take any
+**Building** shows what comes next. You can also pick a colour there and take any
 part down, for yourself and your neighbours.
+
+## Go inside
+
+Click your building and the front wall slides open. The residents take the lift to
+the room for whatever you are using, and the lights go on there.
+
+![A building with its front wall open. A lift on the left leads to a library, an arcade, a cinema and other rooms, with bunk beds at the top and a band playing in the cellar](docs/inside.png)
+
+| You use | Room |
+| --- | --- |
+| A web browser | Library |
+| Chats and calls | Radio station |
+| Games | Arcade |
+| Music apps, also in the background | Music cellar, where a band plays along |
+| Documents and mail | Office |
+| Coding tools | Laboratory |
+| Video apps | Cinema |
+| Drawing, photo and video editing | Art studio |
+
+A room opens after 15 minutes and gets bigger after 8 and 50 hours. Everything in a web
+browser counts for the library. The app knows the most common programs. The others have
+no room yet, and you can add them to the list in
+[`lib/windows-sensors.ps1`](lib/windows-sensors.ps1).
+
+Under **Rooms** you can look a year ahead and tick the rooms that friends may visit.
 
 ## When something is wrong
 
@@ -74,12 +99,12 @@ all off there.
 
 ## Your street
 
-Click your building and open **My street**. Start a street and send the invite to
+Click your building and open **Street**. Start a street and send the invite to
 a friend, or paste an invite you were given. There is room for you and six
 neighbours. Point at a building on your desktop to see whose it is.
 
-Click a neighbour's building to knock on the door or to leave flowers, a cake or a
-lantern. Someone from your building walks over, and gifts stay at the door for a
+Click a neighbour's building to knock on the door, to go inside, or to leave flowers, a
+cake or a lantern. Someone from your building walks over, and gifts stay at the door for a
 day. If your friend's PC is off, the visit waits for them for up to 12 hours.
 
 When a friend closes the app or turns off their PC, their building goes dark. If
@@ -116,13 +141,16 @@ systems yet.
   internet address then, like any website you visit. You can turn this off under
   **My PC**.
 - On a street, your neighbours see your mood, your number of floors, the parts and
-  colour of your building and the name you typed, if any. What is sent is decided in
+  colour of your building, the name you typed, if any, and the rooms you opened to
+  visitors. All rooms are closed at first. What is sent is decided in
   `publicView` in [`lib/mood.js`](lib/mood.js) and `forNeighbours` in
   [`desktop/main.js`](desktop/main.js). **Look calm when I'm away** hides that you
   are away, but a PC that is off still goes dark.
 - The floors and parts say something about you. Friends can work out roughly how many
   hours you have spent at the PC, and that you play games or stay up late. The exact
-  hours are never sent, and you can take a part down in **My building**.
+  hours are never sent, and you can take a part down under **Building**.
+- An open room shows friends what kind of apps you use and, by its size, roughly how
+  much. They don't see when you are in it, and nothing tells them about closed rooms.
 - Knocks and gifts can be seen by everyone on the street.
 - Messages are encrypted on your PC (AES-256-GCM) with a key made from the invite.
   They travel through [ntfy.sh](https://ntfy.sh), a free public message service. It
@@ -130,16 +158,18 @@ systems yet.
   Your neighbours can't see your address.
 - Anyone who has the invite can join, read the street and pretend to be someone on
   it. Treat it like a key.
-- App names, window titles and files are never collected. A small script,
-  [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), checks how much graphics
-  power the front app uses and whether it fills the screen. It also reads how warm and
-  how full your PC is. It passes on only numbers, true or false, and disk letters.
+- App names are never saved, shown or sent, and window titles are never read. A small
+  script, [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), looks at which app is in
+  front and passes on only its room, such as `library` for any web browser. It also
+  checks how much graphics power that app uses, whether it fills the screen, whether a
+  music app is making sound, and how warm and how full your PC is. Besides the room, it
+  passes on only numbers, true or false, and disk letters.
 - Trouble with your PC is never sent to anyone. If you press **See what's big**,
   [`lib/windows-space.ps1`](lib/windows-space.ps1) adds up the sizes of your folders.
   You see their names in the window, and the app forgets them when you close it.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
-  hours ([`lib/life.js`](lib/life.js)) and, encrypted by Windows, your street. The
-  only date in there is the day your building started.
+  hours, some of them per room ([`lib/life.js`](lib/life.js)), and, encrypted by
+  Windows, your street. The only date in there is the day your building started.
 
 To use your own [ntfy server](https://docs.ntfy.sh/install/), set `STREET_RELAY` to
 its `https://` address. Everyone on the street has to use the same one.

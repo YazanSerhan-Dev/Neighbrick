@@ -4,7 +4,8 @@ import { createMusic } from './music.js';
 import { EXAMPLE_EVENTS } from '../lib/events.js';
 import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
-import { COLOR_NAMES, describe, describeEvent, EVENT_ADVICE, EVENT_NAMES, PART_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
+import { exampleRooms, onlyOpen, ROOM_AT, ROOMS, roomsGrown } from '../lib/rooms.js';
+import { COLOR_NAMES, describe, describeEvent, EVENT_ADVICE, EVENT_NAMES, PART_NAMES, ROOM_FROM, ROOM_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +35,7 @@ const scene = createScene($('scene'), {
 const music = createMusic();
 
 let live = null;
+let inside; // whose rooms are open: null is you, undefined means you are outside
 let street = { active: false, neighbours: [], visits: [], seen: null };
 
 function speed(bytes) {
@@ -53,7 +55,8 @@ function example() {
   const choice = document.querySelector('input[name=show]:checked').value;
   if (choice === 'live') return null;
   const hours = exampleHours($('weeks').valueAsNumber);
-  return { private: EXAMPLES[choice], life: { hours, hidden: [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
+  const room = { calm: 'library', busy: 'lab', gaming: 'arcade', asleep: null }[choice];
+  return { private: EXAMPLES[choice], rooms: roomsGrown(exampleRooms($('weeks').valueAsNumber)), room, music: choice === 'calm', life: { hours, hidden: [], open: live?.life.open ?? [] }, public: publicView({ mood: choice, color: live?.public.color, ...grown(hours) }) };
 }
 
 function setText(id, text) {
@@ -116,7 +119,7 @@ function show() {
   const shown = example(), isLive = shown === null;
   $('weeks-row').hidden = isLive;
   setText('weeks-out', $('weeks').value);
-  if (live) showBuilding(live.life, live.public.color);
+  if (live) { showBuilding(live.life, live.public.color); showRooms(live.life, live, shown); }
   const data = shown ?? live;
   if (!data) return;
 
@@ -134,13 +137,59 @@ function show() {
   setText('windows', mood === 'asleep' ? 'blinds down' : 'lit windows');
   setText('cars', networkBytesPerSecond > 3000 ? 'cars' : 'empty street');
   setText('floors', `${floors} floors`);
-  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '' };
+  const seen = street.active && isLive && street.seen ? street.seen : { mood, floors, parts, name: '', rooms: onlyOpen(data.rooms, data.life.open) };
   const built = Object.keys(PART_NAMES).filter((name) => seen.parts[name]).map((name) => PART_NAMES[name].toLowerCase());
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
-  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built].join(', ')}”`);
+  setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built, ...openRooms(seen.rooms)].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
-  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
+  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, rooms: data.rooms, room: data.room, music: data.music, ...later(), network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');
+}
+
+const roomNames = (rooms) => ROOMS.filter((room) => rooms[room]).map((room) => ROOM_NAMES[room].toLowerCase());
+const openRooms = (rooms) => { const names = roomNames(rooms); return names.length ? [`${names.length === 1 ? 'an open room' : 'open rooms'}: ${names.join(', ')}`] : []; };
+
+const ahead = () => (inside === null ? Number(document.querySelector('input[name=ahead]:checked').value) : 0);
+/** "Look ahead" in the Rooms tab: a full house, where everyone moves to another room now and then. */
+function later() {
+  const weeks = ahead();
+  if (!weeks) return {};
+  return { mood: 'calm', floors: grown(exampleHours(weeks)).floors, rooms: roomsGrown(exampleRooms(weeks)), room: ROOMS[Math.floor(Date.now() / 14_000) % ROOMS.length], music: true };
+}
+
+const roomRows = Object.fromEntries(ROOMS.map((room) => {
+  const text = make('span'), box = make('input', { type: 'checkbox', ariaLabel: `Let friends visit the ${ROOM_NAMES[room].toLowerCase()}` });
+  box.addEventListener('change', () => window.pc.shareRoom(room, box.checked));
+  $('room-list').append(make('li', {}, make('strong', { textContent: ROOM_NAMES[room] }), text, box));
+  return [room, { text, box }];
+}));
+
+/** The "Rooms" tab: your own rooms, or the ones a neighbour opened to visitors. */
+function showRooms({ rooms: hours, open }, now, example) {
+  const them = inside ? street.neighbours.find((n) => n.id === inside) : null, levels = roomsGrown(hours);
+  $('rooms-own').hidden = $('rooms-home').hidden = false;
+  $(them ? 'rooms-own' : 'rooms-home').hidden = true;
+  if (them) {
+    const names = roomNames(them.rooms), who = them.name || 'Your neighbour';
+    setText('rooms-title', `${who}’s rooms`);
+    setText('rooms-now', names.length ? `Open to visitors: ${names.join(', ')}.` : `${who} hasn’t opened any rooms to visitors yet, so you can only look around the lobby.`);
+    return;
+  }
+  setText('rooms-title', 'Rooms');
+  const band = now.music && levels.band ? ' The band is playing.' : '';
+  setText('rooms-now', ahead() ? 'This is how it could look, if you used a bit of everything.'
+    : example ? 'Example, not your PC right now. You chose it under My PC.'
+    : !Object.values(levels).some(Boolean) ? 'It’s still quite empty. The first room opens after 15 minutes in an app.'
+    : `${now.room && levels[now.room] ? `You were last in the ${ROOM_NAMES[now.room].toLowerCase()}.` : 'Nobody needs a room right now.'}${band}`);
+  for (const room of ROOMS) {
+    const level = levels[room], { text, box } = roomRows[room], next = ROOM_AT[level];
+    const soFar = hours[room] >= 1 / 60 ? ` ${duration(hours[room])} so far.` : '';
+    const line = level === ROOM_AT.length ? `Finished, after ${duration(hours[room])} of ${ROOM_FROM[room]}.` : `${level ? 'Gets bigger' : 'Opens'} after ${duration(next)} of ${ROOM_FROM[room]}.${soFar}`;
+    if (text.textContent !== line) text.textContent = line;
+    box.hidden = level === 0;
+    box.checked = open.includes(room);
+  }
+  $('visitors').hidden = !Object.values(levels).some(Boolean);
 }
 
 /** The building on the desktop acts out the same example. */
@@ -179,7 +228,7 @@ const swatches = LOOKS.map(([wall], color) => {
   return input;
 });
 
-/** The "My building" tab: what has grown, and what comes next. */
+/** The "Building" tab: what has grown, and what comes next. */
 function showBuilding({ hours, since, hidden }, color) {
   swatches[color].checked = true;
   const { floors, parts } = grown(hours), wait = untilNextFloor(hours);
@@ -207,18 +256,46 @@ $('size').addEventListener('input', () => { showSize($('size').valueAsNumber); w
 $('music').addEventListener('change', () => { music.unlock(); show(); });
 
 const label = hangLabel();
-$('scene').addEventListener('pointermove', (event) => label(scene.at(event.clientX, event.clientY)));
+$('scene').addEventListener('pointermove', (event) => {
+  const spot = scene.at(event.clientX, event.clientY);
+  label(spot);
+  $('scene').classList.toggle('over', spot !== null && !spot.room && !spot.event);
+});
+// Click a building to go inside, and the air around it to come out again
+$('scene').addEventListener('click', (event) => {
+  const spot = scene.at(event.clientX, event.clientY);
+  if (inside !== undefined) { if (!spot) openTab('building'); } else if (spot && !spot.event) goInside(spot.own ? null : spot.id);
+});
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && inside !== undefined) openTab('building'); });
+$('rooms-home').addEventListener('click', () => goInside(null));
+$('ahead').addEventListener('change', show);
 $('scene').addEventListener('pointerleave', () => label(null));
 
 function showTab() {
   const tab = document.querySelector('input[name=tab]:checked').value;
-  for (const name of ['pc', 'building', 'street']) $(name).hidden = tab !== name;
+  for (const name of ['pc', 'building', 'rooms', 'street']) $(name).hidden = tab !== name;
+  if (tab !== 'rooms') { inside = undefined; document.querySelector('input[name=ahead][value="0"]').checked = true; } else if (inside === undefined) inside = null;
+  label(null);
+  $('scene').classList.remove('over');
+  scene.enter(inside);
+  show();
 }
 $('tabs').addEventListener('change', showTab);
-window.pc.onLookAtEvent(() => {
-  document.querySelector('input[name=tab][value=pc]').checked = true;
+
+function openTab(name) {
+  document.querySelector(`input[name=tab][value=${name}]`).checked = true;
   showTab();
   $('panel').scrollTop = 0;
+}
+/** Into your own building, or a neighbour's. */
+function goInside(id) {
+  inside = id;
+  openTab('rooms');
+}
+window.pc.onLookAt((at) => {
+  if (at === 'event') openTab('pc');
+  else if (at === 'inside') goInside(null);
+  else if (street.neighbours.some((n) => n.id === at)) goInside(at);
 });
 
 function streetStatus({ status, full, neighbours }) {
@@ -274,7 +351,8 @@ function neighbourRow(neighbour) {
     button.addEventListener('click', () => visit(neighbour.id, choice));
     buttons.append(button);
   }
-  row.append(strong, ' ', span, buttons);
+  const visitRooms = make('button', { type: 'button', className: 'link', textContent: 'Go inside', ariaLabel: `Go inside ${who}’s building`, onclick: () => goInside(neighbour.id) });
+  row.append(make('div', { className: 'who' }, strong, visitRooms), span, buttons);
   return row;
 }
 
@@ -306,6 +384,7 @@ window.pc.onStreet((next) => {
     $('hide-away').checked = street.hideAway;
   }
   showLists(street);
+  if (inside && !street.neighbours.some((n) => n.id === inside)) goInside(null); // they moved out
   show();
 });
 

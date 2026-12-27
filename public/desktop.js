@@ -67,7 +67,7 @@ function release(event) {
   press = null;
   document.body.classList.remove('dragging');
   if (moved) window.pc.drag('end');
-  else if (event.type === 'pointerup') { if (on.own) window.pc.openDetails(Boolean(on.event)); else window.pc.openVisitMenu(on.id); }
+  else if (event.type === 'pointerup') { if (on.own) window.pc.openDetails(on.event ? 'event' : 'inside'); else window.pc.openVisitMenu(on.id); }
 }
 window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);
