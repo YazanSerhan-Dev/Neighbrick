@@ -1,12 +1,12 @@
-import { describe } from './words.js';
+import { describe, describeEvent } from './words.js';
 
-/** A small sign above a neighbour's roof that says who lives there. */
+/** A small sign above the roof that says who a neighbour is, or what is going on at your own building. */
 export function hangLabel() {
   const [label, who, what] = ['label', 'who', 'what'].map((id) => document.getElementById(id));
   return (house) => {
-    label.hidden = !house || house.own;
+    label.hidden = !house || (house.own && !house.event);
     if (label.hidden) return;
-    const text = describe(house);
+    const text = house.event ? describeEvent(house.event) : describe(house);
     who.textContent = text.who;
     what.textContent = text.what;
     hangAbove(label, house);

@@ -1,16 +1,19 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, session, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, session, shell, Tray } from 'electron';
+import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createEvents, EXAMPLE_EVENTS } from '../lib/events.js';
 import { cleanColor, COLORS, grown, PARTS, withoutHidden } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
 import { watchPc } from '../lib/pc.js';
 import { cleanName, cleanRelay, createSecret, fromInvite, joinStreet, toInvite } from '../lib/street.js';
 import { LOOKS, sizeFor } from '../public/building.js';
-import { GIFTS, growthNews, visitNews } from '../public/words.js';
+import { deliveredNews, eventNews, GIFTS, growthNews, visitNews } from '../public/words.js';
 import { buildingIcon } from './icon.js';
 import { openLife } from './life-file.js';
 import { boundsFor, cleanSize, defaultSpot, sameScreen, SIZES, windowSize } from './place.js';
+import { measureDisk } from './space.js';
 import { loadStreet, saveStreet } from './street-file.js';
 import { createUpdates } from './updates.js';
 
@@ -18,7 +21,7 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB = { preload: here('./preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 const WORDS = { calm: 'Calm', busy: 'Working hard', gaming: 'Game on', asleep: 'Asleep' };
 
-let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], color: 0, colorPicked: false, updates: true, version: '' };
+let settings = { spot: null, size: SIZES.normal, inFront: true, visible: true, hiddenParts: [], color: 0, colorPicked: false, updates: true, problems: true, disks: {}, version: '' };
 let building = null;
 let details = null;
 let tray = null;
@@ -28,6 +31,11 @@ let news = [];      // small signs above the roof, shown one after another
 let updates = null;
 let askAfter = 0;   // "Later" means not before this moment
 let leaving = false;
+const pcEvents = createEvents();
+let told = {};          // events that have already had their sign, with their level
+let exampleEvent = null; // tried out in the details window
+let places = [];        // what takes up space, while you are looking at it
+let stopMeasuring = null;
 let preview = null;
 let drag = null;
 let steppedAside = false;
@@ -46,8 +54,9 @@ function loadSettings() {
     if (Number.isFinite(saved.spot?.x) && Number.isFinite(saved.spot?.bottom)) settings.spot = { x: saved.spot.x, bottom: saved.spot.bottom };
     settings.size = cleanSize(saved.size);
     settings.color = cleanColor(saved.color) ?? 0;
-    for (const key of ['inFront', 'visible', 'colorPicked', 'updates']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    for (const key of ['inFront', 'visible', 'colorPicked', 'updates', 'problems']) if (typeof saved[key] === 'boolean') settings[key] = saved[key];
     if (typeof saved.version === 'string') settings.version = saved.version;
+    for (const [name, { left, told }] of Object.entries(saved.disks ?? {})) if (/^[A-Z]$/.test(name)) settings.disks[name] = { left: Number(left) || 0, told: Number(told) || 0 };
     if (Array.isArray(saved.hiddenParts)) settings.hiddenParts = Object.keys(PARTS).filter((name) => saved.hiddenParts.includes(name));
   } catch (error) {
     // First start: any colour, so friends don't all begin with the same building
@@ -177,7 +186,7 @@ function refresh() {
   const data = shown();
   if (!data) return;
   place();
-  building?.webContents.send('shown', { ...data, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer() });
+  building?.webContents.send('shown', { ...data, me: street?.me ?? null, neighbours: neighbours(), visits: visits(), news: news[0]?.text ?? '', update: updateToOffer(), events: exampleEvent ? [exampleEvent] : data.events ?? [] });
   tray?.setToolTip(`Neighbrick: ${WORDS[data.public.mood]}, ${data.public.floors} floors`);
 }
 
@@ -185,7 +194,7 @@ const ASK_AGAIN_MS = 24 * 60 * 60_000;
 const updateToOffer = () => (updates?.state.status === 'ready' && Date.now() >= askAfter ? updates.state.next : null);
 
 function sendAbout() {
-  details?.webContents.send('about', { ...updates.state, automatic: settings.updates });
+  details?.webContents.send('about', { ...updates.state, automatic: settings.updates, problems: settings.problems });
 }
 
 /** Saves everything and turns off our lights on the street, but never keeps the PC waiting for long. */
@@ -205,12 +214,34 @@ async function restartToUpdate() {
   setTimeout(() => { app.relaunch(); app.exit(); }, 15_000);
 }
 
-function onReading({ mood, here, ...data }) {
+/** Trouble with this PC, for your own building only. Puts up a sign when something starts or gets worse. */
+function eventsNow(facts) {
+  const left = Object.fromEntries(Object.entries(settings.disks).map(([name, disk]) => [name, disk.left]));
+  const { events, delivered, levels } = pcEvents.next(facts, left);
+  if (!settings.problems) return [];
+  let changed = false;
+  for (const event of events) {
+    const { kind, level, disk } = event;
+    // A disk can stay full for weeks, so that is remembered between starts
+    if ((kind === 'space' ? settings.disks[disk]?.told ?? 0 : told[kind] ?? 0) >= level) continue;
+    if (kind === 'space') { settings.disks[disk] = { left: settings.disks[disk]?.left ?? 0, told: level }; changed = true; } else told[kind] = level;
+    const text = eventNews(event);
+    if (text) announce(text);
+  }
+  told = Object.fromEntries(Object.entries(told).filter(([kind]) => events.some((event) => event.kind === kind)));
+  for (const name of Object.keys(settings.disks)) if (levels[name] === 0) { delete settings.disks[name]; changed = true; }
+  if (changed) saveSettings();
+  if (delivered >= 2 ** 30) announce(deliveredNews(delivered));
+  return events;
+}
+
+function onReading({ mood, here, facts, ...data }) {
   const before = grown(life.hours);
   life.add({ mood, here });
   const { floors, parts } = grown(life.hours);
   live = {
     ...data,
+    events: eventsNow(facts),
     life: { hours: life.hours, since: life.since, hidden: settings.hiddenParts },
     public: publicView({ mood, floors, color: settings.color, parts: withoutHidden(parts, settings.hiddenParts) }),
   };
@@ -224,7 +255,7 @@ function onReading({ mood, here, ...data }) {
   tellStreet();
   refresh();
   updateVisibility();
-  details?.webContents.send('live', data);
+  details?.webContents.send('live', live);
   sendStreetToDetails();
 }
 
@@ -248,20 +279,22 @@ function createBuilding() {
   building.loadFile(here('../public/desktop.html'));
 }
 
-function openDetails() {
+/** `atEvent` when you clicked on something that is going on, so that is what you see first. */
+function openDetails(atEvent = false) {
   if (details) {
+    if (atEvent) details.webContents.send('look-at-event');
     if (details.isMinimized()) details.restore();
     return details.focus();
   }
   details = new BrowserWindow({
-    width: 1080, height: 780, minWidth: 380, minHeight: 560, show: false, backgroundColor: '#18284f',
+    width: 1080, height: 820, minWidth: 380, minHeight: 560, show: false, backgroundColor: '#18284f',
     title: 'Neighbrick', icon: buildingIcon(4), autoHideMenuBar: true, webPreferences: WEB,
   });
   details.removeMenu();
   lockDown(details);
   details.once('ready-to-show', () => details?.show());
   details.webContents.on('did-finish-load', () => { details?.webContents.send('size', settings.size); if (live) details?.webContents.send('live', live); sendStreetToDetails(); sendAbout(); });
-  details.on('closed', () => { details = null; preview = null; refresh(); });
+  details.on('closed', () => { details = null; preview = null; exampleEvent = null; stopMeasuring?.(); stopMeasuring = null; places = []; refresh(); });
   details.loadFile(here('../public/index.html'));
 }
 
@@ -289,7 +322,7 @@ function buildMenu() {
   menu = Menu.buildFromTemplate([
     { label: `Restart to update to ${next}`, visible: next !== null, click: restartToUpdate },
     { type: 'separator', visible: next !== null },
-    { label: 'Look closer', click: openDetails },
+    { label: 'Look closer', click: () => openDetails() },
     { label: 'Show on desktop', type: 'checkbox', checked: settings.visible, click: (item) => setSetting('visible', item.checked) },
     { type: 'separator' },
     { label: 'Bigger', enabled: settings.size < SIZES.max, click: () => setSize(settings.size + 0.5) },
@@ -328,7 +361,7 @@ function openVisitMenu(id) {
 const from = (event, window) => window !== null && event.sender === window.webContents;
 
 ipcMain.on('solid', (event, on) => { if (from(event, building)) building.setIgnoreMouseEvents(!on, { forward: true }); });
-ipcMain.on('open-details', (event) => { if (from(event, building)) openDetails(); });
+ipcMain.on('open-details', (event, atEvent) => { if (from(event, building)) openDetails(atEvent === true); });
 ipcMain.on('open-menu', (event) => { if (from(event, building)) tray?.popUpContextMenu(menu); });
 ipcMain.on('open-visit-menu', (event, id) => { if (from(event, building)) openVisitMenu(id); });
 ipcMain.on('news-read', (event) => { if (from(event, building) && news.length) { news.shift(); refresh(); } });
@@ -341,6 +374,48 @@ ipcMain.on('automatic-updates', (event, on) => {
   setSetting('updates', on === true);
   updates.automatic(settings.updates);
   sendAbout();
+});
+ipcMain.on('show-problems', (event, on) => {
+  if (!from(event, details)) return;
+  setSetting('problems', on === true);
+  if (live && !settings.problems) live.events = [];
+  refresh();
+});
+ipcMain.on('preview-event', (event, kind) => {
+  if (!from(event, details)) return;
+  exampleEvent = Object.hasOwn(EXAMPLE_EVENTS, kind) ? EXAMPLE_EVENTS[kind] : null;
+  refresh();
+});
+ipcMain.on('leave-disk', (event, name) => {
+  const full = live?.events.find((e) => e.kind === 'space' && e.disk === name);
+  if (!from(event, details) || !full) return;
+  settings.disks[name] = { left: full.level, told: full.level };
+  saveSettings();
+  live.events = live.events.filter((e) => e !== full);
+  refresh();
+  details.webContents.send('live', live);
+});
+ipcMain.on('measure-disk', (event, name) => {
+  if (!from(event, details) || !/^[A-Z]$/.test(name)) return;
+  stopMeasuring?.();
+  places = [];
+  stopMeasuring = measureDisk(name, (found, done) => {
+    places = found;
+    // The window gets names and sizes. Which folder that is stays here.
+    details?.webContents.send('places', { places: found.map(({ kind, name: label, bytes, more }) => ({ kind, name: label, bytes, more })), done });
+  });
+});
+ipcMain.on('open-place', (event, index) => {
+  const place = from(event, details) ? places[index] : null;
+  if (!place) return;
+  if (place.kind === 'bin') spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  else if (place.kind === 'programs') shell.openExternal('ms-settings:appsfeatures');
+  else if (place.kind === 'temp') shell.openExternal('ms-settings:storagesense');
+  else shell.openPath(place.path);
+});
+ipcMain.on('open-settings', (event, which) => {
+  const page = { space: 'ms-settings:storagesense', offline: 'ms-settings:network-status' }[which];
+  if (from(event, details) && page) shell.openExternal(page);
 });
 ipcMain.on('pick-color', (event, color) => {
   if (!from(event, details) || cleanColor(color) === null) return;
@@ -421,7 +496,7 @@ else {
     }
     createBuilding();
     tray = new Tray(buildingIcon(2));
-    tray.on('click', openDetails);
+    tray.on('click', () => openDetails());
     buildMenu();
     restoreStreet();
     const stop = watchPc(onReading);
@@ -429,6 +504,7 @@ else {
     app.on('will-quit', () => { stop(); clearInterval(keeping); life.keep(); });
     powerMonitor.on('suspend', () => life.keep());
     powerMonitor.on('resume', () => street?.reconnect());
+    app.on('will-quit', () => stopMeasuring?.());
     app.on('before-quit', (event) => {
       if (!street || leaving) return;
       event.preventDefault();

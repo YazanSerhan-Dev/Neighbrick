@@ -53,6 +53,25 @@ works hard, dance when you play and go home when you leave. Then the cat takes o
 **My building** shows what comes next. You can also pick a colour there and take any
 part down, for yourself and your neighbours.
 
+## When something is wrong
+
+Trouble with your PC happens at your building too. Point at it to see what is going
+on, or click it for help.
+
+| At your building | On your PC |
+| --- | --- |
+| Fire, and a fire engine | The graphics card is at 85 °C or more, or Windows slows the processor down because of heat |
+| Rubbish on the pavement | A disk is almost full. **See what's big** shows what takes up the space |
+| Flickering lights, later candles | The battery is at 20%, later at 10% |
+| Both roads closed | There's no internet |
+| A crane with crates | Something big is downloading |
+
+Graphics card temperatures work with NVIDIA cards only. Windows doesn't tell apps how
+warm the processor is, only when it slows it down.
+
+Neighbours never see any of this. You can try each event under **My PC**, or turn them
+all off there.
+
 ## Your street
 
 Click your building and open **My street**. Start a street and send the invite to
@@ -113,8 +132,11 @@ systems yet.
   it. Treat it like a key.
 - App names, window titles and files are never collected. A small script,
   [`lib/windows-sensors.ps1`](lib/windows-sensors.ps1), checks how much graphics
-  power the front app uses and whether it fills the screen, and passes on only
-  numbers and true or false.
+  power the front app uses and whether it fills the screen. It also reads how warm and
+  how full your PC is. It passes on only numbers, true or false, and disk letters.
+- Trouble with your PC is never sent to anyone. If you press **See what's big**,
+  [`lib/windows-space.ps1`](lib/windows-space.ps1) adds up the sizes of your folders.
+  You see their names in the window, and the app forgets them when you close it.
 - Saved on your PC: where the building stands, how you set it up, a few totals of
   hours ([`lib/life.js`](lib/life.js)) and, encrypted by Windows, your street. The
   only date in there is the day your building started.

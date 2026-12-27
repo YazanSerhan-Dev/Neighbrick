@@ -34,3 +34,42 @@ export function visitLine({ from, to, what }, nameOf) {
   const who = from === null ? 'You' : nameOf(from), whom = to === null ? 'you' : nameOf(to);
   return what === 'knock' ? `${who} knocked on ${to === null ? 'your' : `${whom}’s`} door` : `${who} left ${whom} ${GIFTS[what]}`;
 }
+
+/** Sizes the way Windows shows them. */
+export function sizeOf(bytes) {
+  const gb = bytes / 2 ** 30;
+  return gb >= 100 ? `${Math.round(gb)} GB` : gb >= 1 ? `${gb.toFixed(1).replace('.0', '')} GB` : `${Math.round(bytes / 2 ** 20)} MB`;
+}
+
+export const EVENT_NAMES = { heat: 'Fire', space: 'Rubbish', battery: 'Low battery', offline: 'No internet', delivery: 'Download' };
+const HOT_PART = { graphics: 'graphics card', processor: 'processor' };
+
+/** Trouble with the PC: what you see at the building, and what is really going on. */
+export function describeEvent({ kind, level, part, degrees, disk, free, percent, bytes }) {
+  if (kind === 'heat') {
+    const how = degrees ? `${level > 1 ? 'reached' : 'got up to'} ${degrees} °C` : `${level > 1 ? 'is' : 'was'} too hot`;
+    return { who: level > 1 ? 'Fire!' : 'The fire is out', what: `Your ${HOT_PART[part]} ${how}` };
+  }
+  if (kind === 'space') return { who: level > 1 ? 'Rubbish everywhere' : 'Rubbish is piling up', what: `Disk ${disk} has ${sizeOf(free)} left` };
+  if (kind === 'battery') return { who: level > 1 ? 'Candles are out' : 'The lights flicker', what: `${percent}% battery left` };
+  if (kind === 'offline') return { who: 'Road closed', what: 'There’s no internet' };
+  return { who: 'Big delivery', what: `${sizeOf(bytes)} so far` };
+}
+
+export const EVENT_ADVICE = {
+  heat: 'It slows itself down to stay safe. Check that the fans turn and that nothing blocks the air.',
+  space: 'Windows gets slow and updates can fail when a disk is full.',
+  battery: 'Plug it in to get the lights back.',
+  offline: 'Windows says this PC has no connection. The road opens again by itself.',
+  delivery: 'Something big is downloading. The crane stops when it’s done.',
+};
+
+/** The sign above the roof when something starts. Empty when a sign would only be in the way. */
+export function eventNews({ kind, level, part, disk, free, percent }) {
+  if (kind === 'heat') return `Fire! Your ${HOT_PART[part]} is too hot`;
+  if (kind === 'space') return level > 1 ? `Only ${sizeOf(free)} left on disk ${disk}` : `Disk ${disk} is almost full`;
+  if (kind === 'battery') return level > 1 ? `Only ${percent}% battery left` : '';
+  if (kind === 'offline') return 'No internet, so the road is closed';
+  return '';
+}
+export const deliveredNews = (bytes) => `Delivery done: ${sizeOf(bytes)} came in`;

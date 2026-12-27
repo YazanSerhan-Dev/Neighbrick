@@ -16,6 +16,7 @@ window.pc.onShown((data) => {
     network: data.private.networkBytesPerSecond ?? 0,
     neighbours: data.neighbours,
     visits: data.visits,
+    events: data.events,
   });
   news.hidden = !data.news;
   if (data.news) { news.textContent = data.news; hangAbove(news, scene.home()); }
@@ -66,7 +67,7 @@ function release(event) {
   press = null;
   document.body.classList.remove('dragging');
   if (moved) window.pc.drag('end');
-  else if (event.type === 'pointerup') { if (on.own) window.pc.openDetails(); else window.pc.openVisitMenu(on.id); }
+  else if (event.type === 'pointerup') { if (on.own) window.pc.openDetails(Boolean(on.event)); else window.pc.openVisitMenu(on.id); }
 }
 window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);

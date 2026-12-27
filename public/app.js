@@ -1,9 +1,10 @@
 import { createScene, LOOKS } from './building.js';
 import { hangLabel } from './label.js';
 import { createMusic } from './music.js';
+import { EXAMPLE_EVENTS } from '../lib/events.js';
 import { exampleHours, grown, PARTS, untilNextFloor } from '../lib/life.js';
 import { publicView } from '../lib/mood.js';
-import { COLOR_NAMES, describe, PART_NAMES, VISIT_CHOICES, visitLine } from './words.js';
+import { COLOR_NAMES, describe, describeEvent, EVENT_ADVICE, EVENT_NAMES, PART_NAMES, sizeOf, VISIT_CHOICES, visitLine } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,6 +60,58 @@ function setText(id, text) {
   if ($(id).textContent !== text) $(id).textContent = text;
 }
 
+function make(tag, props = {}, ...children) {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children);
+  return element;
+}
+
+const tried = () => EXAMPLE_EVENTS[document.querySelector('input[name=event]:checked').value] ?? null;
+for (const [kind, name] of Object.entries(EVENT_NAMES)) $('try').append(make('label', {}, make('input', { type: 'radio', name: 'event', value: kind }), make('span', { textContent: name })));
+$('try').addEventListener('change', () => { window.pc.previewEvent(tried()?.kind ?? ''); show(); });
+
+const cards = new Map(); // what is going on, with its card in the panel
+let found = null;        // what takes up space: null until you ask
+
+function createCard({ kind }) {
+  const card = { title: make('h2'), what: make('p'), example: make('p', { className: 'example', textContent: 'Example, not your PC right now.' }) };
+  const buttons = make('div', { className: 'buttons' }), button = (text, onClick, className = 'plain') => buttons.appendChild(make('button', { type: 'button', textContent: text, onclick: onClick, className }));
+  if (kind === 'space') {
+    card.list = make('ul');
+    card.look = button('See what’s big', () => { found = { places: [], done: false }; showPlaces(card); window.pc.measureDisk(card.disk); }, '');
+    button('Windows storage', () => window.pc.openSettings('space'));
+    card.leave = button('Leave it like that', () => window.pc.leaveDisk(card.disk), 'link');
+  }
+  if (kind === 'offline') button('Network settings', () => window.pc.openSettings('offline'));
+  card.element = make('section', { className: 'event' }, card.title, card.what, make('p', { className: 'advice', textContent: EVENT_ADVICE[kind] }), card.example, ...(card.list ? [card.list] : []), ...(buttons.childElementCount ? [buttons] : []));
+  return card;
+}
+
+function showPlaces(card) {
+  card.look.disabled = found !== null && !found.done;
+  card.look.textContent = !found ? 'See what’s big' : found.done ? 'Count again' : 'Counting…';
+  if (!found) return card.list.replaceChildren();
+  const big = found.places.map((place, index) => ({ ...place, index })).filter((place) => place.bytes > 50 * 2 ** 20).slice(0, 8);
+  card.list.replaceChildren(...big.map(({ name, bytes, more, index }) => make('li', {},
+    make('strong', { textContent: name }), make('span', { textContent: `${more ? 'over ' : ''}${sizeOf(bytes)}` }),
+    make('button', { type: 'button', className: 'link', textContent: 'Open', ariaLabel: `Open ${name}`, onclick: () => window.pc.openPlace(index) }))));
+  if (found.done && !big.length) card.list.append(make('li', { textContent: 'Nothing big found here.' }));
+}
+window.pc.onPlaces((next) => { if (!cards.has('space')) return; found = next; showPlaces(cards.get('space')); });
+
+/** One card for each thing that is going on. */
+function showEvents(events, isExample) {
+  for (const [kind, card] of cards) if (!events.some((event) => event.kind === kind)) { card.element.remove(); cards.delete(kind); if (kind === 'space') found = null; }
+  for (const event of events) {
+    if (!cards.has(event.kind)) { const card = createCard(event); cards.set(event.kind, card); $('events').append(card.element); }
+    const card = cards.get(event.kind), { who, what } = describeEvent(event);
+    if (card.title.textContent !== who) card.title.textContent = who;
+    if (card.what.textContent !== `${what}.`) card.what.textContent = `${what}.`;
+    card.example.hidden = !isExample;
+    if (card.list) { if (card.disk && card.disk !== event.disk) { found = null; showPlaces(card); } card.disk = event.disk; card.leave.hidden = isExample; }
+  }
+}
+
 function show() {
   const shown = example(), isLive = shown === null;
   $('weeks-row').hidden = isLive;
@@ -67,6 +120,8 @@ function show() {
   const data = shown ?? live;
   if (!data) return;
 
+  const tryOut = tried(), events = tryOut ? [tryOut] : data.events ?? [];
+  showEvents(events, tryOut !== null);
   const { cpu, memory, networkBytesPerSecond } = data.private;
   const { mood, floors, parts } = data.public;
   setText('mood', WORDS[mood][0]);
@@ -84,7 +139,7 @@ function show() {
   setText('shared-before', street.active && isLive ? 'Your neighbours see only' : 'Neighbours would see only');
   setText('shared', `“${seen.name ? `${seen.name}, ` : ''}${[seen.mood, `${seen.floors} floors`, ...built].join(', ')}”`);
   setText('shared-after', !street.active ? 'None of this is sent.' : isLive ? '' : 'Examples are never sent.');
-  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits });
+  scene.set({ me: street.me, color: data.public.color, mood, floors, parts, cpu, memory, network: networkBytesPerSecond ?? 0, neighbours: street.neighbours, visits: street.visits, events });
   music.play($('music').checked && mood === 'gaming');
 }
 
@@ -155,9 +210,15 @@ const label = hangLabel();
 $('scene').addEventListener('pointermove', (event) => label(scene.at(event.clientX, event.clientY)));
 $('scene').addEventListener('pointerleave', () => label(null));
 
-$('tabs').addEventListener('change', () => {
+function showTab() {
   const tab = document.querySelector('input[name=tab]:checked').value;
   for (const name of ['pc', 'building', 'street']) $(name).hidden = tab !== name;
+}
+$('tabs').addEventListener('change', showTab);
+window.pc.onLookAtEvent(() => {
+  document.querySelector('input[name=tab][value=pc]').checked = true;
+  showTab();
+  $('panel').scrollTop = 0;
 });
 
 function streetStatus({ status, full, neighbours }) {
@@ -177,7 +238,8 @@ function fill(id, value) {
 const UPDATE_WORDS = {
   idle: '', looking: 'Checking…', newest: 'This is the newest version.', downloading: 'Downloading an update…', failed: 'Couldn’t check for updates.', ready: 'An update is ready.',
 };
-window.pc.onAbout(({ version, status, next, automatic }) => {
+window.pc.onAbout(({ version, status, next, automatic, problems }) => {
+  $('problems').checked = problems;
   $('update').hidden = status !== 'ready';
   setText('update-text', `Version ${next} is ready`);
   setText('version', `Version ${version}. ${UPDATE_WORDS[status]}`);
@@ -186,6 +248,7 @@ window.pc.onAbout(({ version, status, next, automatic }) => {
 });
 $('restart').addEventListener('click', () => { setText('restart', 'Restarting…'); window.pc.updateNow(); });
 $('look').addEventListener('click', () => window.pc.lookForUpdates());
+$('problems').addEventListener('change', () => window.pc.showProblems($('problems').checked));
 $('automatic').addEventListener('change', () => window.pc.automaticUpdates($('automatic').checked));
 
 let noteTimer = null;
